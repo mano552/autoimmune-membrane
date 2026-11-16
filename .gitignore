@@ -1,0 +1,24 @@
+# Environment
+.env
+.venv
+
+# IDE
+.vscode
+
+# OS
+**/.DS_Store
+
+# Python
+**/__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Run outputs and logs
+outputs*
+logs/
+
+# Git worktrees
+.worktrees/

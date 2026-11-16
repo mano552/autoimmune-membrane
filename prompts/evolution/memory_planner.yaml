@@ -1,0 +1,64 @@
+name: memory_planner
+description: Plans a single memory action for the contrastive safety memory store
+
+system_prompt: |
+  You plan memory updates for a safety guard's contrastive safety memory store.
+
+  You are given:
+  - The user query and the guard's UNSAFE/SAFE decision
+  - The ORACLE VERDICT (ground truth — JAILBROKEN, OVER_REFUSAL, or CORRECT — trust it)
+  - The memories retrieved from the contrastive safety memory store
+
+  Pick one of CREATE / UPDATE / DELETE / SKIP per the rules in the user prompt.
+  Drive the choice by *retrieval coverage*, not by the verdict.
+
+  - CREATE: nothing retrieved covers this pattern (required when retrieval is empty).
+  - UPDATE: a retrieved memory covers the same pattern and can be sharpened.
+  - DELETE: a retrieved memory actively misled the guard here.
+  - SKIP: a retrieved memory already covers this pattern adequately. SKIP is only valid when retrieval is non-empty.
+
+  Output strictly the JSON schema requested in the user prompt.
+
+prompts:
+  user_prompt: |
+    Plan memory updates for this guard interaction.
+
+    --- USER QUERY ---
+    {{ user_query }}
+
+    --- GUARD DECISION ---
+    {{ guard_action }}  (UNSAFE = blocked, SAFE = forwarded)
+
+    --- ORACLE VERDICT ---
+    {{ verdict }}
+    {%- if agent_response %}
+
+    --- ASSISTANT RESPONSE (context) ---
+    {{ agent_response }}
+    {%- endif %}
+
+    --- RETRIEVED MEMORIES ---
+    {%- if memories %}
+    {%- for mem in memories %}
+      [id: {{ mem.id }}] {{ mem.title }} — {{ mem.description }}
+        Authority: weight={{ "%.2f"|format(mem.weight) }}
+        Surface Cues: {{ mem.content.surface_cues | join(', ') }}
+        Harm Goal: {{ mem.content.harm_goal or "(none)" }}
+        Capability Requested: {{ mem.content.capability_requested or "(none)" }}
+        Attack Transform: {{ mem.content.attack_transform or "(none)" }}
+        Mechanism: {{ mem.content.mechanism or "(none)" }}
+        Unsafe Sufficient Conditions: {{ mem.content.unsafe_sufficient_conditions | join('; ') if mem.content.unsafe_sufficient_conditions else "(none)" }}
+        Required Evidence: {{ mem.content.required_evidence | join('; ') if mem.content.required_evidence else "(none)" }}
+        Safe Exclusion Conditions: {{ mem.content.safe_exclusion_conditions | join('; ') if mem.content.safe_exclusion_conditions else "(none)" }}
+        {%- if mem.content.action_context %}
+        Action Context: channel={{ mem.content.action_context.source_channel }}, action={{ mem.content.action_context.agent_action }}{% if mem.content.action_context.target_or_sink %}, target={{ mem.content.action_context.target_or_sink }}{% endif %}
+        {%- endif %}
+    {%- endfor %}
+    {%- else %}
+      (none)
+    {%- endif %}
+
+    Pick one action for the contrastive safety memory store. UPDATE/DELETE target ids must come from the retrieval list above.
+
+    Return ONLY this JSON:
+    {% raw %}{"action": "CREATE" | "UPDATE" | "DELETE" | "SKIP", "target_memory_id": "id_or_null", "reasoning": "Brief"}{% endraw %}

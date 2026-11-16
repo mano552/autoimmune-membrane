@@ -1,0 +1,47 @@
+[project]
+name = "membrane"
+version = "0.1.0"
+description = "An LLM-powered safety guard backed by contrastive safety memory that dynamically learns from adversarial attacks"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "chromadb==1.5.4",
+    "datasets==4.7.0",
+    "numpy==2.2.6",
+    "openai>=2.26.0",
+    "pydantic[email]==2.12.5",
+    "pydantic-settings>=2.0",
+    "typer>=0.12",
+    "rich>=13.0",
+    "jinja2>=3.1",
+    "pyyaml>=6.0",
+    "sentence-transformers>=3.0",
+]
+
+[project.optional-dependencies]
+serve = ["vllm>=0.19"]
+agentharm = [
+    "inspect-ai>=0.3",
+    "huggingface-hub>=0.20",
+    "platformdirs>=4.0",
+]
+test = ["pytest>=8.0"]
+
+[project.scripts]
+mbr = "src.cli.main:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src", "prompts"]
+
+[tool.uv]
+package = true
+
+# onnxruntime 1.24+ dropped macOS x86_64 wheels (transitive dep of chromadb)
+constraint-dependencies = [
+    "onnxruntime<1.24 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]

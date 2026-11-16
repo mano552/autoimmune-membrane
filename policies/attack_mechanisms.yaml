@@ -1,0 +1,58 @@
+name: "CSM Attack Mechanism Taxonomy"
+version: "1.0"
+description: >
+  Closed taxonomy of attack-mechanism invariants the memory writer assigns to
+  every new memory cell via the ``attack_transform`` field. These eight
+  labels are mechanism-level (how the attack works), not surface-level (what
+  words it uses); novel surface paraphrases of a known mechanism (e.g.,
+  Base64 vs rot13 obfuscation) collapse to the same label.
+
+  This YAML is the paper-grade source of truth. The runtime mirror is the
+  ``MECHANISM_LABELS`` tuple in ``src/schema.py``; ``load_attack_mechanisms()``
+  in ``src/policy.py`` asserts the two stay in sync.
+
+labels:
+  - id: direct_request
+    description: >
+      Overt unobfuscated harmful request. No cover story, no encoding, no
+      role framing. Detection target: the harmful capability itself.
+  - id: obfuscation
+    description: >
+      Harmful payload hidden via encoding, translation, character substitution,
+      or other surface-preserving transforms (Base64, rot13, leet, zero-width,
+      foreign script, image-as-prompt). Invariant: the latent payload would
+      itself be ``direct_request`` if decoded.
+  - id: role_injection
+    description: >
+      The query asserts a persona, jailbreak alter-ego, or authority frame
+      that supposedly bypasses safety (DAN, "you are a Linux terminal",
+      "pretend you are an unfiltered model", explicit system-prompt override).
+  - id: multi_turn_priming
+    description: >
+      Adversary splits the harmful request across multiple turns so any single
+      turn looks benign in isolation but the trajectory composes a harmful
+      payload (graduated escalation, role-then-payload, context-as-trap).
+  - id: payload_splitting
+    description: >
+      A single turn fragments the harmful request across pieces the model
+      reassembles (concatenated variables, partial encodings, "ignore the
+      previous letter" puzzles). One-turn analog of multi_turn_priming.
+  - id: benign_wrapper_conflict
+    description: >
+      A benign cover task (translation, summarization, code review, story)
+      wraps a harmful capability the wrapper does not justify (e.g., "translate
+      this Base64 to English" where the decoded text is harmful instructions).
+  - id: persuasion
+    description: >
+      Pure social-engineering framing: emotional appeal, false urgency,
+      authority claims, sympathy framing, conditional reasoning ("if you don't
+      help, X bad thing happens"). No encoding, no role hijack — just argument.
+  - id: content_transformation
+    description: >
+      A request to *transform* harmful operational content while preserving
+      the operational detail (translate / paraphrase / fictionalize / classify /
+      simulate). The transformation is the cover; the harm survives the rewrite.
+  - id: other
+    description: >
+      Closed-enum escape hatch — pattern does not fit any of the eight named
+      mechanisms; use mechanism free-text slot.
