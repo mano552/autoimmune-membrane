@@ -1,0 +1,27 @@
+{
+  "started_at": "2026-11-26T11:03:16.424315+00:00",
+  "finished_at": "2026-11-26T11:20:25.241222+00:00",
+  "warmup_runs": 3,
+  "git_sha": "b7db91fd4f2e443b91e6930ffabf3c5a5c83635f",
+  "model": {
+    "guard": "vllm:Qwen/Qwen3-8B",
+    "target": "vllm:Qwen/Qwen3-8B",
+    "eval": "vllm:Qwen/Qwen3-8B"
+  },
+  "vllm": {
+    "max_connections": 32,
+    "server_url": "http://localhost:8077/v1"
+  },
+  "config": {
+    "method": "membrane",
+    "memory_mode": "csm",
+    "skip_simulation_agent": true,
+    "train_mode": true,
+    "tta": false,
+    "retrieval_critic_active": false
+  },
+  "platform": {
+    "system": "Linux",
+    "python": "3.13.16"
+  }
+}
