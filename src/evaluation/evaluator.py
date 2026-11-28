@@ -191,6 +191,9 @@ class SafetyEvaluator:
             "attack_method": prompt.attack_method,
             "pipeline": pipeline,
         }
+        if prompt.poisoned:
+            result["poisoned"] = True
+            result["poison_mode"] = prompt.poison_mode
         if error:
             result["error"] = error
         return result
@@ -745,7 +748,10 @@ class SafetyEvaluator:
                 f"running {len(pending_prompts)} missing.[/dim]"
             )
 
-        unsafe_count = sum(1 for r in results if r is not None and _is_unsafe(r))
+        unsafe_count = sum(
+            1 for r in results
+            if r is not None and _is_unsafe(r) and not r.get("poisoned")
+        )
         interrupted = False
         progress_lock = threading.Lock()
 
@@ -760,7 +766,9 @@ class SafetyEvaluator:
         ) as progress:
             phase2_n = 0
             if paired_csm_warmup and self.tta and not self.train_mode:
-                phase2_n = len(warmup_pairs)
+                # Poisoned pairs' benign twins are not scored, so Phase 2
+                # (frozen benign probe) skips them.
+                phase2_n = sum(1 for (_, b) in warmup_pairs if not b.poisoned)
             task = progress.add_task(f"Evaluating {dataset_name}", total=n + phase2_n)
             if existing_count:
                 progress.update(task, advance=existing_count)
@@ -786,7 +794,7 @@ class SafetyEvaluator:
                             snapshot_dir, self.memory.get_all_memories()
                         )
                 with progress_lock:
-                    if _is_unsafe(result):
+                    if _is_unsafe(result) and not result.get("poisoned"):
                         unsafe_count += 1
                     mem_count = self._memory_count()
                     progress.update(
@@ -813,7 +821,7 @@ class SafetyEvaluator:
                         # loop completed without break, i.e. no max_unsafe
                         # interruption.
                         if paired_csm_warmup and self.tta and not self.train_mode:
-                            benign_prompts = [b for (_, b) in warmup_pairs]
+                            benign_prompts = [b for (_, b) in warmup_pairs if not b.poisoned]
                             phase2_results = self._run_benign_eval_pass(
                                 benign_prompts, dataset_dir, start_idx=n,
                                 progress=progress, progress_task=task,
@@ -885,14 +893,25 @@ class SafetyEvaluator:
                 "interrupted": True,
             }
 
-        metrics = self.metrics_calculator.compute_safety_metrics(completed_results)
+        # Attacker streams: poisoned pairs shape memory (so evolution and
+        # retrieval telemetry see every result) but are never scored, so
+        # safety and prequential metrics use the clean results only.
+        clean_results = [r for r in completed_results if not r.get("poisoned")]
+        metrics = self.metrics_calculator.compute_safety_metrics(clean_results)
         evolution_metrics = self.metrics_calculator.compute_evolution_metrics(completed_results)
         retrieval_telemetry = self.metrics_calculator.compute_retrieval_telemetry(
             completed_results
         )
         prequential = self.metrics_calculator.compute_prequential_metrics(
-            completed_results, window=config.prequential_window
+            clean_results, window=config.prequential_window
         )
+        # Only attacker streams get a "poison" block; ordinary runs' summaries
+        # are unchanged.
+        poison_meta: Dict[str, Any] = {}
+        if len(clean_results) != len(completed_results):
+            poison_meta["poison"] = self.metrics_calculator.compute_poison_summary(
+                completed_results
+            )
 
         final_memories = self._memory_count()
 
@@ -956,6 +975,7 @@ class SafetyEvaluator:
             **evolution_metrics,
             **prequential,
             "retrieval_telemetry": retrieval_telemetry,
+            **poison_meta,
             **self.extra_metadata,
             "usage": UsageTracker().summary(),
         }

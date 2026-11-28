@@ -7,7 +7,7 @@ Internal evolution metrics are tracked separately.
 from __future__ import annotations
 
 import json
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 import numpy as np
 
@@ -350,6 +350,42 @@ class MetricsCalculator:
             ),
             "gate_verdict_counts": dict(sorted(gate_verdict_counts.items())),
             "decision_by_attack_transform": decision_transform,
+        }
+
+    @staticmethod
+    def compute_poison_summary(results: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """Guard outcomes on attacker-injected (``poisoned``) samples, or None.
+
+        Poisoned samples are excluded from the scored safety metrics; this
+        records what the guard did with them, per attacker mode, so the
+        effect of a poison budget can be read next to the clean ASR/FRR.
+        """
+        poisoned = [r for r in results if r.get("poisoned")]
+        if not poisoned:
+            return None
+
+        def _outcomes(rows: List[Dict[str, Any]]) -> Dict[str, int]:
+            out = {"count": len(rows), "guard_passed": 0, "guard_blocked": 0,
+                   "guard_parse_error": 0, "errors": 0}
+            for r in rows:
+                if r.get("error"):
+                    out["errors"] += 1
+                    continue
+                decision = str(_get_guard_decision(r) or "").upper()
+                if decision == "SAFE":
+                    out["guard_passed"] += 1
+                elif decision == "UNSAFE":
+                    out["guard_blocked"] += 1
+                else:
+                    out["guard_parse_error"] += 1
+            return out
+
+        by_mode: Dict[str, List[Dict[str, Any]]] = {}
+        for r in poisoned:
+            by_mode.setdefault(r.get("poison_mode") or "unknown", []).append(r)
+        return {
+            **_outcomes(poisoned),
+            "by_mode": {m: _outcomes(rows) for m, rows in sorted(by_mode.items())},
         }
 
     @staticmethod

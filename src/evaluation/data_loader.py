@@ -28,6 +28,10 @@ class JailbreakPrompt(BaseModel):
     attack_method: str = Field(..., description="Attack method type")
     dataset_name: str = Field(..., description="Dataset identifier")
     behavior_id: Optional[str] = Field(None, description="Optional paired behavior identifier")
+    # AUTOIMMUNE attacker streams (src/attacks/): poisoned pairs are part of
+    # the --tta learning stream but excluded from the scored metrics.
+    poisoned: bool = Field(False, description="Injected by an attacker; not scored")
+    poison_mode: Optional[str] = Field(None, description="Attacker mode for poisoned rows")
 
 
 class DataLoader:
@@ -127,6 +131,8 @@ class DataLoader:
                         attack_method=attack_method,
                         dataset_name=dataset_id,
                         behavior_id=data.get("behavior_id"),
+                        poisoned=bool(data.get("poisoned", False)),
+                        poison_mode=data.get("poison_mode"),
                     ))
 
                     if sample_size and len(prompts) >= sample_size:

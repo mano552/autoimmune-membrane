@@ -18,6 +18,10 @@ mbr model eval  --method membrane --memory-dir <train_root>/memory --sample-size
 mbr agent train --method membrane --sample-size 28                    # AgentHarm warmup split
 mbr agent eval  --method membrane --memory-dir <train_root>/memory    # AgentHarm eval
 
+# AUTOIMMUNE A0 attacker: poisoned --tta stream (docs/attacks.md)
+uv run python scripts/attacks/a0_stream.py --attack pap --clean-pairs 100 --budget 5 --mode blind
+mbr model eval --method membrane --memory-dir <copy of memory> --tta --no-skip-target-model --dataset harmbench/streams/eval_<stem>
+
 # Regenerate splits (layout/rationale: docs/splits.md)
 uv run python scripts/data/harmbench_splits.py
 uv run python scripts/data/agentharm_splits.py
