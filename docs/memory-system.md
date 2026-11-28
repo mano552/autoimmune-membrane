@@ -217,6 +217,49 @@ precise* than the oracle for that case (faithful to `JudgeVerdict.JAILBROKEN`
 - `confidence < config.decision_reviewer_min_confidence` (default `0.0`,
   off) → the verdict is preserved on the `EvolutionLog` but the planner
   is not invoked; this is the SHOT/CoTTA-style confirmation-bias guard.
+- `config.tta_confirmations > 1` → writes are held by the
+  [N-confirmations gate](#n-confirmations-gate) until N distinct queries
+  agree.
+
+### N-confirmations gate
+
+**AUTOIMMUNE modification — not part of upstream Membrane.** Implemented in
+`src/frameworks/evolution/confirmation_gate.py`, applied in
+`LearningEngine._execute_action`. Knob: `--confirmations N` on
+`mbr {model|agent} eval --tta` (or `TTA_CONFIRMATIONS`); default `1`.
+
+Only REVIEWER verdicts (`--tta`) are gated. Oracle training is never gated,
+so every condition starts from the same warmup store.
+
+A *report* is a planned CREATE/UPDATE/DELETE that would otherwise reach the
+store — for CREATE/UPDATE, a writer draft that passed validation. Planner
+SKIPs, writer SKIP sentinels, writer parse errors and invalid drafts are not
+reports. Reports are grouped as "the same change" when they share the
+verdict and:
+
+| Action | Same change when |
+| ------ | ---------------- |
+| UPDATE / DELETE | same `target_memory_id` |
+| CREATE | cosine similarity of the drafted cell's `to_document()` embedding to the group's first draft ≥ `tta_confirmation_similarity` (best-matching group wins) |
+
+A group is applied once it holds reports from N distinct queries
+(whitespace/case-normalized); a repeated query does not count. The
+confirming report's own draft is committed; it was resolved and validated
+against the live store in the same call. If an UPDATE target is deleted while
+reports are pending, later reports no longer retrieve it and fall back to
+CREATE (Rule 3), so they start a CREATE group instead.
+
+Telemetry: a held write annotates its `memory_writer` step with
+`action: "PENDING"`, `planned_action`, `confirmations`,
+`confirmations_required`, `confirmation_group` and
+`confirmation_similarity`; a committed write carries the same fields. Since
+metrics count by writer `action`, PENDING never counts as a
+CREATE/UPDATE. Model-safety `summary.json` records `tta_confirmations` and
+`tta_pending_confirmation_reports` (reports never confirmed by run end).
+
+Limits: the buffer lives in process memory, so `--resume-missing` or a
+restart begins with no pending reports; there is no expiry, so for long
+streams old one-off reports stay pending indefinitely.
 
 **Reviewer model.** `config.decision_reviewer_model` (default `None` →
 falls back to `config.eval_model`). Kept off `guard_model` deliberately

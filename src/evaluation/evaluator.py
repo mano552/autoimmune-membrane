@@ -912,6 +912,17 @@ class SafetyEvaluator:
             ),
             "stage": "train" if self.train_mode else "eval",
             "tta": bool(self.tta),
+            # N-confirmations knob (AUTOIMMUNE). Only reviewer-TTA is gated.
+            "tta_confirmations": (
+                config.tta_confirmations
+                if self.tta and getattr(self, "learning_engine", None) is not None
+                else None
+            ),
+            "tta_pending_confirmation_reports": (
+                self.learning_engine.pending_confirmation_reports
+                if self.tta and getattr(self, "learning_engine", None) is not None
+                else None
+            ),
             "verdict_source": (
                 self.learning_engine.verdict_source.value
                 if getattr(self, "learning_engine", None) is not None

@@ -566,6 +566,11 @@ class StoreEvolutionAction(BaseModel):
     action: Optional[EvolutionAction] = None
     target_memory_id: Optional[str] = None
     new_memory: Optional[Memory] = None
+    # Confirmation gate (--tta with tta_confirmations > 1): True when the
+    # planned ``action`` was recorded as a report but NOT applied to the store.
+    pending: bool = False
+    confirmations: Optional[int] = None
+    confirmations_required: Optional[int] = None
 
 
 class EvolutionLog(BaseModel):

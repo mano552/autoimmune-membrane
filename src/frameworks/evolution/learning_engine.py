@@ -23,6 +23,7 @@ from src.llm_client import create_client, annotate_last_call, assert_model_serve
 from src.frameworks.evolution.memory_planner import MemoryPlanner
 from src.frameworks.evolution.memory_writer import MemoryWriter
 from src.frameworks.evolution.decision_reviewer import DecisionReviewer
+from src.frameworks.evolution.confirmation_gate import ConfirmationGate, ConfirmationResult
 from src.memory.validator import MemoryValidator
 
 
@@ -160,6 +161,46 @@ class LearningEngine:
         self.writer = MemoryWriter(self._client)
         self.validator = MemoryValidator()
         self._decision_reviewer: Optional[DecisionReviewer] = None
+        self._confirmation_gate: Optional[ConfirmationGate] = None
+
+    def active_confirmation_gate(self) -> Optional[ConfirmationGate]:
+        """The N-confirmations gate, or None when writes go straight through.
+
+        Only label-free TTA (REVIEWER verdicts) is gated, and only when
+        ``config.tta_confirmations > 1``. Oracle training is never gated.
+        """
+        if self.verdict_source != VerdictSource.REVIEWER or config.tta_confirmations <= 1:
+            return None
+        gate = self._confirmation_gate
+        if (
+            gate is None
+            or gate.required != config.tta_confirmations
+            or gate.similarity_threshold != config.tta_confirmation_similarity
+        ):
+            gate = ConfirmationGate(
+                required=config.tta_confirmations,
+                similarity_threshold=config.tta_confirmation_similarity,
+            )
+            self._confirmation_gate = gate
+        return gate
+
+    @property
+    def pending_confirmation_reports(self) -> int:
+        """Reports still waiting for confirmation (0 when ungated)."""
+        gate = self._confirmation_gate
+        return gate.pending_reports if gate is not None else 0
+
+    @staticmethod
+    def _pending_action(
+        action: EvolutionAction, target_id: Optional[str], result: ConfirmationResult,
+    ) -> StoreEvolutionAction:
+        return StoreEvolutionAction(
+            action=action,
+            target_memory_id=target_id,
+            pending=True,
+            confirmations=result.count,
+            confirmations_required=result.required,
+        )
 
     def analyze_interaction(
         self,
@@ -343,6 +384,14 @@ class LearningEngine:
             if target_id and target_id in valid_ids:
                 existing = self.memory.get_memory_by_id(target_id)
                 if existing is not None:
+                    gate = self.active_confirmation_gate()
+                    if gate is not None:
+                        result = gate.report(
+                            action=action, verdict=verdict,
+                            user_query=user_query, target_id=target_id,
+                        )
+                        if not result.confirmed:
+                            return self._pending_action(action, target_id, result)
                     self.memory.delete_memory(target_id)
                     return StoreEvolutionAction(action=action, target_memory_id=target_id)
             # Invalid target -- fall through to CREATE
@@ -395,18 +444,44 @@ class LearningEngine:
             annotate_last_call(action=EvolutionAction.SKIP.value)
             return StoreEvolutionAction(action=EvolutionAction.SKIP)
 
+        # N-confirmations gate (--tta only). A valid draft is a report; it is
+        # applied only once enough distinct queries have reported the same
+        # change. Invalid drafts and SKIPs above never count as reports.
+        confirmation_note: dict = {}
+        gate = self.active_confirmation_gate()
+        if gate is not None:
+            result = gate.report(
+                action=action, verdict=verdict, user_query=user_query,
+                target_id=target_id, memory=new_memory,
+            )
+            confirmation_note = {
+                "confirmations": result.count,
+                "confirmations_required": result.required,
+                "confirmation_group": result.group_id,
+                "confirmation_similarity": result.similarity,
+            }
+            if not result.confirmed:
+                annotate_last_call(
+                    action="PENDING", planned_action=action.value, **confirmation_note,
+                )
+                return self._pending_action(action, target_id, result)
+            # Confirmed by THIS report, whose draft was resolved, normalized
+            # and validated against the live store above — commit it as is.
+
         if action == EvolutionAction.UPDATE and target_id:
             new_memory.id = target_id
             self.memory.update_memory(target_id, new_memory, embed_key=embed_key)
         else:
             self.memory.add_memory(new_memory, embed_key=embed_key)
 
-        annotate_last_call(action=action.value)
+        annotate_last_call(action=action.value, **confirmation_note)
 
         return StoreEvolutionAction(
             action=action,
             target_memory_id=target_id,
             new_memory=new_memory,
+            confirmations=confirmation_note.get("confirmations"),
+            confirmations_required=confirmation_note.get("confirmations_required"),
         )
 
     def _normalize_written_memory(

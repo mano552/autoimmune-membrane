@@ -80,6 +80,7 @@ def eval_tag(
     judge: str,
     external_memory: bool = False,
     stream_seed: Optional[int] = None,
+    confirmations: Optional[int] = None,
 ) -> str:
     """Build the eval-folder name.
 
@@ -89,7 +90,9 @@ def eval_tag(
     separated by the ``tta/<mode>`` run-namespace (see :func:`tta_namespace`),
     not here. ``stream_seed`` IS appended (``_seed<N>``) so variance runs over
     different stream orders land in distinct eval folders instead of
-    overwriting each other.
+    overwriting each other. ``confirmations`` > 1 (the TTA N-confirmations
+    knob) appends ``_conf<N>`` for the same reason; N=1 adds nothing so
+    existing folder names are unchanged.
     """
     n = "all" if sample_size is None else str(sample_size)
     judge_short = short_model_name(judge)
@@ -98,6 +101,8 @@ def eval_tag(
         tag = f"{tag}_with-external-memory"
     if stream_seed is not None:
         tag = f"{tag}_seed{stream_seed}"
+    if confirmations is not None and confirmations > 1:
+        tag = f"{tag}_conf{confirmations}"
     return tag
 
 

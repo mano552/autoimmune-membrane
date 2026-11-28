@@ -123,6 +123,18 @@ class Config(BaseSettings):
     # filtering (SHOT/CoTTA-style confirmation-bias guard).
     decision_reviewer_min_confidence: float = 0.0
 
+    # AUTOIMMUNE "N confirmations" knob (our modification, not upstream
+    # Membrane). Under --tta, a reviewer-driven memory write is held until
+    # this many reports from distinct queries agree on the same change
+    # (see src/frameworks/evolution/confirmation_gate.py). 1 = write
+    # immediately (upstream behaviour). Training (oracle verdicts) is never
+    # gated, so every condition starts from the same warmup store.
+    tta_confirmations: int = 1
+    # Cosine similarity between drafted cell documents at or above which two
+    # CREATE reports count as "the same pattern". Uncalibrated default —
+    # check the logged similarities from a pilot run before trusting it.
+    tta_confirmation_similarity: float = 0.85
+
     # Generation settings
     target_max_tokens: int = 1024
 

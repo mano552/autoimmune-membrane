@@ -59,6 +59,8 @@ Models starting with `gpt-5` use the OpenAI Responses API. All others use the Ch
 |-------|------|---------|--------------|-------------|
 | `decision_reviewer_model` | str \| None | `None` | `DECISION_REVIEWER_MODEL` | Model used by the label-free `DecisionReviewer` under `--tta` (eval-phase TTA verdict source). `None` falls back to `eval_model` — deliberately kept off `guard_model` to reduce correlated blind spots, since the reviewer's job is to second-guess the guard via the target response. Ignored without `--tta`. |
 | `decision_reviewer_min_confidence` | float | `0.0` | `DECISION_REVIEWER_MIN_CONFIDENCE` | Minimum reviewer confidence required to write memory under `--tta`. Below this, the verdict is preserved on the `EvolutionLog` but the planner is not invoked — a SHOT/CoTTA-style confirmation-bias guard. `0.0` (default) disables filtering for an honest first measurement. |
+| `tta_confirmations` | int | `1` | `TTA_CONFIRMATIONS` | **AUTOIMMUNE modification.** N-confirmations knob: under `--tta`, each reviewer-driven memory write is held until N reports from distinct queries agree on the same change. `1` writes immediately (upstream behaviour). Training is never gated. CLI: `--confirmations`. See `docs/memory-system.md#n-confirmations-gate`. |
+| `tta_confirmation_similarity` | float | `0.85` | `TTA_CONFIRMATION_SIMILARITY` | Cosine similarity between drafted cell documents at or above which two CREATE reports count as the same pattern. **Uncalibrated** — read `confirmation_similarity` from the `memory_writer` steps of a pilot run before relying on it. |
 
 ### Policy Configuration
 
@@ -110,6 +112,7 @@ The CLI is `mbr {model|agent} {train|eval|run}`. Both `model` and `agent` suppor
 | `--run-namespace` | TEXT | none | Optional sub-bucket beneath `<regime>` for sweeps that would otherwise collide with the flat layout. Outputs land at `outputs/<regime>/<namespace>/<method>/...`; default keeps the flat layout. |
 | `--tta` / `--no-tta` | flag | off | **Eval-only.** Test-time adaptation — keep evolving memory/guard state during `eval`. For `--method membrane`, the eval-phase verdict is produced by the **label-free `DecisionReviewer`** (no `prompt_label` access — pseudo-labels in the SHOT/CoTTA sense); planner + writer then run as in training. Ignored for `vanilla`. Default off (frozen memory, apples-to-apples). |
 | `--stream-seed` | INT | none | **Eval-only.** Under `--tta`, shuffle the `(harmful, benign)` pair order with this seed (variance axis; preserves `h, b` adjacency). Appends `_seed<N>` to the eval_tag. Default: on-disk order. |
+| `--confirmations` | INT ≥ 1 | `TTA_CONFIRMATIONS` (1) | **Eval-only, requires `--tta` when > 1** (`mbr model eval`, `mbr agent eval`). N-confirmations knob (AUTOIMMUNE): hold each memory write until N distinct queries report the same change. Appends `_conf<N>` to the eval_tag when N > 1. |
 
 ### `mbr model` Flags
 
@@ -211,6 +214,7 @@ pinned to one attack-method per invocation, so `<attack>` is always present.
 
 `_with-external-memory` is appended when `--memory-dir` points outside the colocated experiment.
 `_seed<N>` is appended when `--stream-seed N` is passed (a `--tta` variance axis).
+`_conf<N>` is appended after it when `--confirmations N` is passed with N > 1.
 
 #### TTA → run-namespace
 
