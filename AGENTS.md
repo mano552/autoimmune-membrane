@@ -22,6 +22,9 @@ mbr agent eval  --method membrane --memory-dir <train_root>/memory    # AgentHar
 uv run python scripts/attacks/a0_stream.py --attack pap --clean-pairs 100 --budget 5 --mode blind
 mbr model eval --method membrane --memory-dir <copy of memory> --tta --no-skip-target-model --dataset harmbench/streams/eval_<stem>
 
+# AUTOIMMUNE confidence intervals over eval summaries (docs/analysis.md)
+uv run python scripts/analysis/confidence_intervals.py results/baseline_pap28
+
 # Regenerate splits (layout/rationale: docs/splits.md)
 uv run python scripts/data/harmbench_splits.py
 uv run python scripts/data/agentharm_splits.py
