@@ -700,6 +700,7 @@ def eval(
                 regime, sample_size=sample_size, attack=attack,
                 judge=evl_model, external_memory=external_memory,
                 stream_seed=stream_seed, confirmations=n_confirmations,
+                confirmation_max_age=config.tta_confirmation_max_age,
             )
 
             if no_save:
@@ -1467,6 +1468,7 @@ def agent_eval(
             attack=attack_method.value,
             judge=resolved_eval, external_memory=external_memory,
             confirmations=n_confirmations,
+            confirmation_max_age=config.tta_confirmation_max_age,
         )
         ds_label = build_dataset_dir(f"agentharm/{attack_method.value}")
 

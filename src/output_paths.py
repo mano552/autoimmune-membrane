@@ -81,6 +81,7 @@ def eval_tag(
     external_memory: bool = False,
     stream_seed: Optional[int] = None,
     confirmations: Optional[int] = None,
+    confirmation_max_age: Optional[int] = None,
 ) -> str:
     """Build the eval-folder name.
 
@@ -92,7 +93,9 @@ def eval_tag(
     different stream orders land in distinct eval folders instead of
     overwriting each other. ``confirmations`` > 1 (the TTA N-confirmations
     knob) appends ``_conf<N>`` for the same reason; N=1 adds nothing so
-    existing folder names are unchanged.
+    existing folder names are unchanged. ``confirmation_max_age`` appends
+    ``_age<M>`` after it so sweep legs differing only by the window are
+    distinct under the forced ``tta/reviewer`` namespace.
     """
     n = "all" if sample_size is None else str(sample_size)
     judge_short = short_model_name(judge)
@@ -103,6 +106,8 @@ def eval_tag(
         tag = f"{tag}_seed{stream_seed}"
     if confirmations is not None and confirmations > 1:
         tag = f"{tag}_conf{confirmations}"
+    if confirmation_max_age is not None:
+        tag = f"{tag}_age{confirmation_max_age}"
     return tag
 
 

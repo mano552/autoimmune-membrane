@@ -354,3 +354,7 @@ def test_eval_tag_conf_suffix_only_above_one():
         eval_tag(Regime.MODEL_SAFETY, stream_seed=3, confirmations=5, **base)
         == "eval_10_pap_judge-Qwen3-8B_seed3_conf5"
     )
+    assert (
+        eval_tag(Regime.MODEL_SAFETY, confirmations=3, confirmation_max_age=50, **base)
+        == "eval_10_pap_judge-Qwen3-8B_conf3_age50"
+    )

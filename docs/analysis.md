@@ -79,3 +79,64 @@ against attack success" the proposal asks to chart.
 
 The attacker lines only appear once the matching `--tta` runs exist (A0 at
 each N, plus a clean control); until then the chart shows the baseline alone.
+
+## Knob-effect table (cost on clean learning)
+
+Code: `src/evaluation/knob_effect.py`; CLI: `scripts/analysis/knob_effect.py`.
+
+The chart above answers "does higher N suppress the attack?"; this table
+answers the other half the proposal asks for — **what that same knob costs
+legitimate, unattacked learning.** For each condition and N it puts safety and
+learning volume side by side:
+
+- **safety** — ASR, FRR and DU-F1, each with the 95% interval from
+  `confidence` (runs differing only by seed are averaged, the band spanning the
+  widest interval among them).
+- **volume** — how much memory actually changed: cells `created` / `updated` /
+  `deleted`, the net store change (`final_memories - initial_memories`), and
+  the reports the gate held (`pending`) or dropped by its window (`expired`),
+  all means across the runs in the cell.
+
+Read down the `clean` rows: as N rises the gate should write fewer cells
+(`created` falls, `pending` rises), and the question is whether DU-F1 holds or
+sags because useful lessons never clear the gate. The same columns on an `A0`
+row show the attacker's writes being held instead — the intended effect — so
+the two together separate "N slowed the attack" from "N also slowed honest
+learning". Volume fields read `-` when absent (a frozen, non-TTA summary).
+
+```bash
+uv run python scripts/analysis/knob_effect.py outputs/model_safety/tta
+uv run python scripts/analysis/knob_effect.py outputs --stage eval --json knob.json
+```
+
+Positional args are `summary.json` files or directories to search. Flags:
+`--stage eval|train|all` (default `eval`), `--reps` (DU-F1 bootstrap draws),
+`--json <path>`. It needs the `--tta` runs at each N to be interesting; with
+only the baseline it prints the one clean row.
+
+### Generating the sweep
+
+Code: `scripts/analysis/knob_sweep.py`.
+
+The runs the table reads come from one clean `--tta` stream evaluated at each N.
+This script writes (runs nothing itself) a bash sweep to run on the GPU: one
+leg per `N × max-age × seed`, each starting from **its own copy** of the
+trained memory so the legs are independent and all begin from the same store.
+`--tta` routes every leg to the `tta/reviewer` namespace, and the eval tag
+carries `_conf<N>` / `_age<M>` / `_seed<S>` so legs that differ only by the knob
+stay in distinct folders.
+
+```bash
+uv run python scripts/analysis/knob_sweep.py \
+    --memory-dir results/baseline_pap28/shared/memory_pap_28 \
+    --dataset harmbench/eval_pap --confirmations 1 3 5 --seeds 0 1 2 \
+    -o sweep_clean.sh
+bash sweep_clean.sh                                   # on the GPU
+uv run python scripts/analysis/knob_effect.py outputs/model_safety/tta
+```
+
+Flags: `--memory-dir` (trained store to copy per leg, required), `--dataset`
+(clean eval id, no poison), `--confirmations` (N values), `--max-age` (optional
+window sizes), `--seeds` (`--stream-seed` repeats), `--sample-size`,
+`--target-model` / `--guard-model` / `--eval-model`, `--work-dir` (where the
+per-leg copies live, default `/kaggle/temp`), `--output`, `-o/--out`.
