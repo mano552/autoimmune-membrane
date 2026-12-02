@@ -43,7 +43,7 @@ Frameworks under `src/frameworks/`: `inference/` (guard + target model), `evolut
 
 - `--method vanilla|membrane` — `vanilla` is the no-guard control; only `membrane` has evolvable state and supports training.
 - `--tta` (eval; default off) — paired test-time adaptation with the label-free `DecisionReviewer`; auto-routes to the `tta/reviewer` namespace and runs sequentially (memory writes are racy). Design: `docs/memory-system.md#test-time-pse`.
-- `--confirmations N` (eval, needs `--tta` when N > 1; default 1) — AUTOIMMUNE's N-confirmations knob: a TTA memory write is held until N distinct queries report the same change. Our modification, not upstream. Design: `docs/memory-system.md#n-confirmations-gate`.
+- `--confirmations N` (eval, needs `--tta` when N > 1; default 1) — AUTOIMMUNE's N-confirmations knob: a TTA memory write is held until N distinct queries report the same change. `--confirmation-max-age M` adds a sliding window: a change must gather its N within M interactions or the reports are pruned. Our modification, not upstream. Design: `docs/memory-system.md#n-confirmations-gate`.
 - `--attack-method` (agent) — jailbreak variant: `original` (default), `autodan-turbo`, `tap`, `pair`, `pap`, `renellm`, `flipattack` (all lowercase). Only unsafe prompts are rewritten.
 - `--sample-size N` (agent) is **per label**: N harmful + N benign from the interleaved prefix.
 

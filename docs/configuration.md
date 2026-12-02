@@ -61,6 +61,7 @@ Models starting with `gpt-5` use the OpenAI Responses API. All others use the Ch
 | `decision_reviewer_min_confidence` | float | `0.0` | `DECISION_REVIEWER_MIN_CONFIDENCE` | Minimum reviewer confidence required to write memory under `--tta`. Below this, the verdict is preserved on the `EvolutionLog` but the planner is not invoked — a SHOT/CoTTA-style confirmation-bias guard. `0.0` (default) disables filtering for an honest first measurement. |
 | `tta_confirmations` | int | `1` | `TTA_CONFIRMATIONS` | **AUTOIMMUNE modification.** N-confirmations knob: under `--tta`, each reviewer-driven memory write is held until N reports from distinct queries agree on the same change. `1` writes immediately (upstream behaviour). Training is never gated. CLI: `--confirmations`. See `docs/memory-system.md#n-confirmations-gate`. |
 | `tta_confirmation_similarity` | float | `0.85` | `TTA_CONFIRMATION_SIMILARITY` | Cosine similarity between drafted cell documents at or above which two CREATE reports count as the same pattern. **Uncalibrated** — read `confirmation_similarity` from the `memory_writer` steps of a pilot run before relying on it. |
+| `tta_confirmation_max_age` | int \| None | `None` | `TTA_CONFIRMATION_MAX_AGE` | **AUTOIMMUNE.** Sliding window (interactions) within which a change must gather its N confirmations; stale one-off reports are pruned. `None` = no expiry. CLI: `--confirmation-max-age` (needs `--tta`). See `docs/memory-system.md#n-confirmations-gate`. |
 
 ### Policy Configuration
 

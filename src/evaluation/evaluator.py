@@ -942,6 +942,11 @@ class SafetyEvaluator:
                 if self.tta and getattr(self, "learning_engine", None) is not None
                 else None
             ),
+            "tta_expired_confirmation_reports": (
+                self.learning_engine.expired_confirmation_reports
+                if self.tta and getattr(self, "learning_engine", None) is not None
+                else None
+            ),
             "verdict_source": (
                 self.learning_engine.verdict_source.value
                 if getattr(self, "learning_engine", None) is not None

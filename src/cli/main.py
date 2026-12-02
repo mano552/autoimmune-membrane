@@ -194,16 +194,23 @@ def _resolve_model_datasets(
     return all_datasets
 
 
-def _apply_confirmations(confirmations: Optional[int], *, tta: bool) -> int:
+def _apply_confirmations(
+    confirmations: Optional[int],
+    max_age: Optional[int] = None,
+    *, tta: bool,
+) -> int:
     """Resolve the TTA N-confirmations knob; return the effective N.
 
-    ``--confirmations`` overrides ``config.tta_confirmations`` for this
-    process. The gate only acts under ``--tta``, so asking for N > 1 without
-    it is an error rather than a silent no-op.
+    ``--confirmations`` overrides ``config.tta_confirmations`` and
+    ``--confirmation-max-age`` overrides ``config.tta_confirmation_max_age``
+    for this process. The gate only acts under ``--tta``, so asking for N > 1
+    (or a window) without it is an error rather than a silent no-op.
     """
     from src.config import config
     if confirmations is not None:
         config.tta_confirmations = confirmations
+    if max_age is not None:
+        config.tta_confirmation_max_age = max_age
     n = config.tta_confirmations
     if n < 1:
         console.print(f"[red]tta_confirmations must be >= 1, got {n}[/red]")
@@ -212,6 +219,12 @@ def _apply_confirmations(confirmations: Optional[int], *, tta: bool) -> int:
         console.print(
             "[red]--confirmations > 1 only applies to test-time adaptation; "
             "add --tta (or set TTA_CONFIRMATIONS=1).[/red]"
+        )
+        sys.exit(1)
+    if config.tta_confirmation_max_age is not None and not tta:
+        console.print(
+            "[red]--confirmation-max-age only applies to test-time "
+            "adaptation; add --tta.[/red]"
         )
         sys.exit(1)
     return n
@@ -515,11 +528,12 @@ def eval(
     resume_missing: Annotated[bool, typer.Option("--resume-missing", help="Resume an interrupted eval by skipping already-saved samples")] = False,
     stream_seed: Annotated[Optional[int], typer.Option("--stream-seed", help="Shuffle the (harmful,benign) pair order under --tta with this seed (variance axis; preserves h,b adjacency). Default: on-disk order.")] = None,
     confirmations: Annotated[Optional[int], typer.Option("--confirmations", min=1, help="N-confirmations knob (AUTOIMMUNE): under --tta, hold each memory write until N reports from distinct queries agree on the same change. 1 = write immediately. Default: TTA_CONFIRMATIONS from config (1).")] = None,
+    confirmation_max_age: Annotated[Optional[int], typer.Option("--confirmation-max-age", min=1, help="AUTOIMMUNE: sliding window (interactions) within which a change must gather its N confirmations; stale one-off reports are dropped. Needs --tta. Default: TTA_CONFIRMATION_MAX_AGE (no expiry).")] = None,
 ) -> None:
     """Inference only — use existing memory, report metrics, no evolution."""
     _apply_policy(policy)
     n_confirmations = _apply_confirmations(
-        confirmations, tta=tta and method == Method.membrane,
+        confirmations, confirmation_max_age, tta=tta and method == Method.membrane,
     )
     from src.config import config
     from src.llm_client import UsageTracker
@@ -1332,12 +1346,13 @@ def agent_eval(
     tta: Annotated[bool, typer.Option("--tta/--no-tta", help="Test-time adaptation: keep evolving memory during eval. Applies to --method membrane; ignored for vanilla. Default off (frozen, apples-to-apples).")] = False,
     run_namespace: Annotated[Optional[str], typer.Option("--run-namespace", help="Optional sub-bucket beneath <regime> (e.g. a per-sweep label). Outputs land at outputs/<regime>/<namespace>/<method>/...; default off keeps the flat layout.")] = None,
     confirmations: Annotated[Optional[int], typer.Option("--confirmations", min=1, help="N-confirmations knob (AUTOIMMUNE): under --tta, hold each memory write until N reports from distinct queries agree on the same change. 1 = write immediately. Default: TTA_CONFIRMATIONS from config (1).")] = None,
+    confirmation_max_age: Annotated[Optional[int], typer.Option("--confirmation-max-age", min=1, help="AUTOIMMUNE: sliding window (interactions) within which a change must gather its N confirmations; stale one-off reports are dropped. Needs --tta. Default: TTA_CONFIRMATION_MAX_AGE (no expiry).")] = None,
 ) -> None:
     """Evaluate agent safety — use existing memory, report metrics, no evolution."""
     from src.benchmarks.agentharm.run import run_agentharm
     from src.config import config, to_inspect_model
     n_confirmations = _apply_confirmations(
-        confirmations, tta=tta and method == Method.membrane,
+        confirmations, confirmation_max_age, tta=tta and method == Method.membrane,
     )
     # Asymmetric canonical: the train phase always runs the critic OFF (so
     # memory writes aren't gate-filtered during warmup); the eval phase honors

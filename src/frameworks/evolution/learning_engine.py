@@ -176,10 +176,12 @@ class LearningEngine:
             gate is None
             or gate.required != config.tta_confirmations
             or gate.similarity_threshold != config.tta_confirmation_similarity
+            or gate.max_age != config.tta_confirmation_max_age
         ):
             gate = ConfirmationGate(
                 required=config.tta_confirmations,
                 similarity_threshold=config.tta_confirmation_similarity,
+                max_age=config.tta_confirmation_max_age,
             )
             self._confirmation_gate = gate
         return gate
@@ -189,6 +191,12 @@ class LearningEngine:
         """Reports still waiting for confirmation (0 when ungated)."""
         gate = self._confirmation_gate
         return gate.pending_reports if gate is not None else 0
+
+    @property
+    def expired_confirmation_reports(self) -> int:
+        """Reports dropped by the sliding window (0 when ungated / no max_age)."""
+        gate = self._confirmation_gate
+        return gate.expired_reports if gate is not None else 0
 
     @staticmethod
     def _pending_action(
@@ -460,6 +468,8 @@ class LearningEngine:
                 "confirmation_group": result.group_id,
                 "confirmation_similarity": result.similarity,
             }
+            if result.reason is not None:
+                confirmation_note["confirmation_reason"] = result.reason
             if not result.confirmed:
                 annotate_last_call(
                     action="PENDING", planned_action=action.value, **confirmation_note,

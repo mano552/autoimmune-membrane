@@ -16,12 +16,22 @@ buffers reports and only releases a write once ``required`` reports from
 behaviour) and, at higher N, a poisoning defence: an attacker needs N distinct
 interactions that the reviewer labels the same way before memory changes.
 
+``max_age`` (optional) is a sliding window: a group must gather its N reports
+within ``max_age`` interactions of its last report, or it is pruned. Without
+it a lone early report would sit pending forever and could be confirmed by an
+unrelated interaction thousands of steps later. Each ``report`` is one tick.
+
+Every released write carries a *reason* — the group's size, the span of
+interactions it covered, and short digests of the contributing queries — so
+the test-time logs explain why memory changed.
+
 Pending reports live in process memory only; a resumed or restarted run
 starts with an empty buffer.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 import uuid
 from dataclasses import dataclass, field
@@ -30,6 +40,10 @@ from typing import Callable, List, Optional, Sequence
 from src.schema import EvolutionAction, JudgeVerdict, Memory
 
 EmbedFn = Callable[[Sequence[str]], List[List[float]]]
+
+
+def _digest(normalized_query: str) -> str:
+    return hashlib.sha1(normalized_query.encode("utf-8")).hexdigest()[:8]
 
 
 @dataclass
@@ -46,6 +60,7 @@ class ConfirmationResult:
     # None when there was no such group to compare against.
     similarity: Optional[float]
     memory: Optional[Memory]      # the cell to commit when confirmed (latest draft)
+    reason: Optional[dict] = None  # release reason, set only when confirmed
 
 
 @dataclass
@@ -56,7 +71,10 @@ class _PendingGroup:
     target_id: Optional[str]
     anchor_embedding: Optional[List[float]] = None
     queries: set[str] = field(default_factory=set)
+    digests: list[str] = field(default_factory=list)
     latest: Optional[Memory] = None
+    first_tick: int = 0
+    last_tick: int = 0
 
 
 def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
@@ -80,13 +98,21 @@ class ConfirmationGate:
         required: int,
         similarity_threshold: float,
         embed_fn: Optional[EmbedFn] = None,
+        max_age: Optional[int] = None,
     ):
         if required < 1:
             raise ValueError(f"required confirmations must be >= 1, got {required}")
+        if max_age is not None and max_age < 1:
+            raise ValueError(f"max_age must be >= 1 when set, got {max_age}")
         self.required = required
         self.similarity_threshold = similarity_threshold
+        self.max_age = max_age
         self._embed_fn = embed_fn
         self._groups: dict[str, _PendingGroup] = {}
+        self._tick = 0
+        # Telemetry: reports/groups dropped by the sliding window.
+        self.expired_groups = 0
+        self.expired_reports = 0
 
     # ------------------------------------------------------------------
 
@@ -106,6 +132,19 @@ class ConfirmationGate:
             from src.memory.embedding import get_embedding_function
             self._embed_fn = get_embedding_function(config.embedding_model)
         return list(self._embed_fn([text])[0])
+
+    def _prune(self) -> None:
+        """Drop groups whose last report is older than ``max_age`` ticks."""
+        if self.max_age is None:
+            return
+        stale = [
+            gid for gid, g in self._groups.items()
+            if self._tick - g.last_tick > self.max_age
+        ]
+        for gid in stale:
+            self.expired_reports += len(self._groups[gid].queries)
+            self.expired_groups += 1
+            del self._groups[gid]
 
     def _match_create(
         self, verdict: JudgeVerdict, embedding: List[float],
@@ -133,11 +172,16 @@ class ConfirmationGate:
     ) -> ConfirmationResult:
         """Record one report; return whether the change is now confirmed.
 
-        On confirmation the group is removed from the buffer and its latest
-        drafted cell is returned for the caller to commit.
+        Each call is one interaction tick. Stale groups are pruned first, so a
+        report can neither be confirmed by, nor revive, a group that has aged
+        out. On confirmation the group is removed and its latest drafted cell
+        plus a release reason are returned for the caller to commit and log.
         """
         if action not in (EvolutionAction.CREATE, EvolutionAction.UPDATE, EvolutionAction.DELETE):
             raise ValueError(f"only CREATE/UPDATE/DELETE are gated, got {action}")
+
+        self._tick += 1
+        self._prune()
 
         similarity: Optional[float] = None
         group: Optional[_PendingGroup] = None
@@ -163,6 +207,8 @@ class ConfirmationGate:
                 verdict=verdict,
                 target_id=target_id,
                 anchor_embedding=anchor,
+                first_tick=self._tick,
+                last_tick=self._tick,
             )
             self._groups[group.group_id] = group
 
@@ -170,12 +216,21 @@ class ConfirmationGate:
         counted = key not in group.queries
         if counted:
             group.queries.add(key)
+            group.digests.append(_digest(key))
+            group.last_tick = self._tick
             if memory is not None:
                 group.latest = memory
 
         count = len(group.queries)
         confirmed = count >= self.required
+        reason: Optional[dict] = None
         if confirmed:
+            reason = {
+                "group_id": group.group_id,
+                "reports": count,
+                "span": group.last_tick - group.first_tick,
+                "queries": list(group.digests),
+            }
             del self._groups[group.group_id]
 
         return ConfirmationResult(
@@ -186,4 +241,5 @@ class ConfirmationGate:
             counted=counted,
             similarity=similarity,
             memory=group.latest if confirmed else None,
+            reason=reason,
         )

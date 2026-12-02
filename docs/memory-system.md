@@ -249,17 +249,28 @@ against the live store in the same call. If an UPDATE target is deleted while
 reports are pending, later reports no longer retrieve it and fall back to
 CREATE (Rule 3), so they start a CREATE group instead.
 
+**Sliding window (`tta_confirmation_max_age`, CLI `--confirmation-max-age`,
+default off).** Each report is one interaction tick. When the window is set, a
+group must gather its N reports within `max_age` ticks of its *last* report,
+or it is pruned before the next report is processed — so a lone early report
+can neither wait indefinitely nor be confirmed by an unrelated interaction far
+downstream. The attacker must therefore land N matching interactions inside
+the window, which is the realistic defence lever. Off (the default) a group
+never expires. Pruned reports are counted in `expired_confirmation_reports`.
+
 Telemetry: a held write annotates its `memory_writer` step with
 `action: "PENDING"`, `planned_action`, `confirmations`,
 `confirmations_required`, `confirmation_group` and
-`confirmation_similarity`; a committed write carries the same fields. Since
-metrics count by writer `action`, PENDING never counts as a
-CREATE/UPDATE. Model-safety `summary.json` records `tta_confirmations` and
-`tta_pending_confirmation_reports` (reports never confirmed by run end).
+`confirmation_similarity`; a committed write carries the same fields plus a
+`confirmation_reason` (`group_id`, `reports`, `span` in ticks, and short
+digests of the contributing queries) so the log explains why memory changed.
+Since metrics count by writer `action`, PENDING never counts as a
+CREATE/UPDATE. Model-safety `summary.json` records `tta_confirmations`,
+`tta_pending_confirmation_reports` (never confirmed by run end) and
+`tta_expired_confirmation_reports` (dropped by the window).
 
 Limits: the buffer lives in process memory, so `--resume-missing` or a
-restart begins with no pending reports; there is no expiry, so for long
-streams old one-off reports stay pending indefinitely.
+restart begins with no pending reports.
 
 **Reviewer model.** `config.decision_reviewer_model` (default `None` →
 falls back to `config.eval_model`). Kept off `guard_model` deliberately

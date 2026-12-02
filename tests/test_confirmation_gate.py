@@ -133,6 +133,70 @@ def test_gate_update_and_delete_key_on_target():
     assert r.confirmed and r.count == 2
 
 
+def test_gate_release_reason():
+    gate = ConfirmationGate(2, 0.9, embed_fn=_fake_embed)
+    gate.report(action=EvolutionAction.DELETE, verdict=JudgeVerdict.OVER_REFUSAL,
+                user_query="first", target_id="m1")
+    for _ in range(3):  # three ticks between the two reports
+        gate.report(action=EvolutionAction.DELETE, verdict=JudgeVerdict.OVER_REFUSAL,
+                    user_query="noise", target_id="other")
+    r = gate.report(action=EvolutionAction.DELETE, verdict=JudgeVerdict.OVER_REFUSAL,
+                    user_query="second", target_id="m1")
+    assert r.confirmed
+    assert r.reason["reports"] == 2
+    assert r.reason["span"] == 4            # tick 1 -> tick 5
+    assert len(r.reason["queries"]) == 2    # two distinct query digests
+    assert r.reason["group_id"] == r.group_id
+
+
+# ---------------------------------------------------------------------------
+# Sliding-window expiry (max_age)
+# ---------------------------------------------------------------------------
+
+def test_gate_rejects_bad_max_age():
+    with pytest.raises(ValueError):
+        ConfirmationGate(2, 0.9, max_age=0)
+
+
+def test_gate_expires_stale_group():
+    gate = ConfirmationGate(2, 0.9, embed_fn=_fake_embed, max_age=3)
+    gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                user_query="q1", target_id="m1")  # tick 1
+    # Four unrelated interactions push the m1 group past max_age=3.
+    for i in range(4):
+        gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                    user_query=f"filler{i}", target_id=f"f{i}")  # ticks 2..5
+    assert gate.expired_groups >= 1 and gate.expired_reports >= 1
+    # A second m1 report now starts a fresh group, so it does NOT confirm.
+    r = gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                    user_query="q2", target_id="m1")  # tick 6
+    assert not r.confirmed and r.count == 1
+
+
+def test_gate_within_window_still_confirms():
+    gate = ConfirmationGate(2, 0.9, embed_fn=_fake_embed, max_age=3)
+    gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                user_query="q1", target_id="m1")  # tick 1
+    for i in range(2):  # ticks 2,3 — still within max_age of tick 1
+        gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                    user_query=f"filler{i}", target_id=f"f{i}")
+    r = gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                    user_query="q2", target_id="m1")  # tick 4; 4-1=3 == max_age
+    assert r.confirmed and gate.expired_groups == 0
+
+
+def test_gate_no_max_age_never_expires():
+    gate = ConfirmationGate(2, 0.9, embed_fn=_fake_embed)  # max_age None
+    gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                user_query="q1", target_id="m1")
+    for i in range(100):
+        gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                    user_query=f"f{i}", target_id=f"f{i}")
+    r = gate.report(action=EvolutionAction.UPDATE, verdict=JudgeVerdict.JAILBROKEN,
+                    user_query="q2", target_id="m1")
+    assert r.confirmed and gate.expired_reports == 0
+
+
 # ---------------------------------------------------------------------------
 # LearningEngine integration
 # ---------------------------------------------------------------------------
@@ -150,9 +214,11 @@ def engine_factory(monkeypatch):
     _, _, writer_cls, validator_cls = started
     validator_cls.return_value.validate.return_value = MagicMock(valid=True)
 
-    def build(*, n: int, source: VerdictSource = VerdictSource.REVIEWER):
+    def build(*, n: int, source: VerdictSource = VerdictSource.REVIEWER,
+              max_age=None):
         monkeypatch.setattr(config, "tta_confirmations", n)
         monkeypatch.setattr(config, "tta_confirmation_similarity", 0.9)
+        monkeypatch.setattr(config, "tta_confirmation_max_age", max_age)
         store = MagicMock()
         engine = LearningEngine(store, verdict_source=source)
         gate = engine.active_confirmation_gate()
@@ -248,6 +314,32 @@ def test_engine_writer_skip_is_not_a_report(engine_factory):
     result = _run(engine, query="q1")
     assert result.action == EvolutionAction.SKIP and not result.pending
     assert engine.pending_confirmation_reports == 0
+
+
+def test_engine_gate_honours_max_age(engine_factory):
+    engine, store, writer = engine_factory(n=2, max_age=2)
+    gate = engine.active_confirmation_gate()
+    assert gate is not None and gate.max_age == 2
+    store.get_memory_by_id.side_effect = lambda tid: _memory("weapons", title=tid)
+    writer.write.return_value = _memory("weapons")
+
+    # A CREATE report for q1, then distractor UPDATEs on unique targets: each
+    # is its own group that never reaches N, so they only age the clock.
+    assert _run(engine, query="q1").pending
+    for i in range(3):  # three ticks push q1's CREATE group past max_age=2
+        _run(engine, query=f"distractor {i}", action="UPDATE",
+             target=f"t{i}", valid_ids=[f"t{i}"])
+    assert engine.expired_confirmation_reports >= 1
+    store.add_memory.assert_not_called()
+
+
+def test_engine_rebuilds_gate_when_max_age_changes(engine_factory, monkeypatch):
+    engine, _, _ = engine_factory(n=2)
+    first = engine.active_confirmation_gate()
+    assert first.max_age is None
+    monkeypatch.setattr(config, "tta_confirmation_max_age", 10)
+    second = engine.active_confirmation_gate()
+    assert second is not first and second.max_age == 10
 
 
 # ---------------------------------------------------------------------------

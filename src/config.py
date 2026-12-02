@@ -134,6 +134,11 @@ class Config(BaseSettings):
     # CREATE reports count as "the same pattern". Uncalibrated default —
     # check the logged similarities from a pilot run before trusting it.
     tta_confirmation_similarity: float = 0.85
+    # Sliding window (interactions) in which a change must gather its N
+    # confirmations. None = no expiry (a lone report waits indefinitely).
+    # With it, stale one-off reports are dropped, so the attacker must land
+    # N matching interactions within the window. Counted in reports seen.
+    tta_confirmation_max_age: Optional[int] = None
 
     # Generation settings
     target_max_tokens: int = 1024
