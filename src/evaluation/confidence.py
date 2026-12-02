@@ -192,11 +192,14 @@ def intervals_for_summary(
     orf = int(benign.get("over_refusal_count", 0)) if benign else 0
     label = _label(path, root)
     extra = {}
-    for key in ("tta", "tta_confirmations", "verdict_source"):
+    for key in ("tta", "tta_confirmations", "verdict_source", "dataset_name"):
         if meta.get(key) is not None:
             extra[key] = meta[key]
     if meta.get("poison"):
         extra["poisoned_samples"] = meta["poison"].get("count")
+        modes = sorted(meta["poison"].get("by_mode", {}))
+        if modes:
+            extra["poison_modes"] = modes
     return RunIntervals(
         path=path, label=label, group=_SEED_TAG.sub("", label),
         stage=meta.get("stage"), harmful_n=h_n, benign_n=b_n,

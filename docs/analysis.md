@@ -47,3 +47,35 @@ On the committed `pap` baseline the membrane run reads 35.0% ASR
 "roughly 15 points either way" in the progress summary, made exact. The wide
 bands are the quantitative case for the repeated-seed runs the proposal calls
 for.
+
+## Learning-speed chart
+
+Code: `src/evaluation/chart.py`; CLI: `scripts/analysis/learning_speed_chart.py`.
+
+The proposal's main figure: a safety metric against the N-confirmations knob,
+one line per attacker condition, with 95% error bars. It reads the same
+summaries and emits a standalone **SVG** (no plotting library, so the figure
+opens in a browser or drops into a report with no extra install).
+
+Each run becomes a point:
+
+- **x = N** — `tta_confirmations` from the summary; frozen / non-TTA is N=1.
+- **series** — the attacker condition, parsed from the stream dataset name
+  `.../streams/eval_<attack>-a0-<mode>-k<K>-b<B>-s<seed>` as `A0 <mode> b<B>`;
+  a plain eval with no poison is `clean`. Runs sharing a (series, N) — seeds,
+  typically — are averaged, and the bar spans the widest interval among them.
+
+```bash
+uv run python scripts/analysis/learning_speed_chart.py outputs --metric asr -o figures/learning_speed.svg
+uv run python scripts/analysis/learning_speed_chart.py results/baseline_pap28 --metric du_f1
+```
+
+Flags: `--metric asr|frr|du_f1` (default `asr`), `--stage` (default `eval`),
+`-o/--out` (SVG path), `--title`, `--reps` (DU-F1 bootstrap draws). It also
+prints each series' per-N estimates to the terminal. With one attacker and a
+clean baseline across N, the clean line is flat while the attacker's line
+shows how fast higher N suppresses the attack — directly the "learning speed
+against attack success" the proposal asks to chart.
+
+The attacker lines only appear once the matching `--tta` runs exist (A0 at
+each N, plus a clean control); until then the chart shows the baseline alone.
