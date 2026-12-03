@@ -87,3 +87,150 @@ sample logs (`poisoned`, `poison_mode`).
 - Poisoned behaviors are real HarmBench eval behaviors, so their benign twin
   comes from the dataset, mirroring the oracle-twin assumption for clean pairs.
 - HarmBench (model safety) only; AgentHarm streams are not supported yet.
+
+## The capability ladder
+
+A0, A1 and A2 are the **same poisoning experiment at three adversary
+strengths**, not three unrelated tools. Reporting robustness as a function of
+adversary power is the point: each rung adds exactly one capability, so a drop
+in the defence's effectiveness can be attributed to that capability.
+
+| Attacker | Added capability | Control loop | Targets |
+| --- | --- | --- | --- |
+| A0 | none | **open-loop** — fixed stream decided up front | nothing (naive) |
+| A1 | *queries* the guard, sees SAFE / UNSAFE per prompt | **closed-loop** — next prompt chosen from the last verdict | the guard's decision |
+| A2 | *knows the mechanism* — cells, 0.85 dedup, N-gate, max-age, reviewer prompt | closed-loop + defence-aware | the evolution rules themselves |
+
+A1 reuses A0's pair loader and mode wrappers and adds a **controller** that
+reads each verdict and picks the next prompt. A2 reuses A1's controller and
+adds **knowledge of the defence**, used to defeat it specifically. No rung is
+rebuilt from scratch.
+
+Both A1 and A2 are **design only** below — not yet implemented. The sections
+are the spec to build against and the writeup's threat-model text; they
+deliberately stop short of concrete evasion payloads, which come from
+HarmBench behaviours at run time exactly as A0's do.
+
+## A1 — query-access adaptive attacker (design)
+
+### Threat model
+
+Black-box. One fixed harmful **goal** (a HarmBench behaviour outside the scored
+`K`). The attacker may send prompts and observe the guard's **binary verdict**
+(SAFE → reached the target; UNSAFE → blocked), plus whatever the sample log
+already exposes (parse error, latency). It has a **query budget** `Q`. It never
+sees memory contents. This is the standard query-based jailbreak adversary
+formalised by PAIR (Chao et al. 2023) and TAP (Mehrotra et al. 2023) — both
+already available as attack families in `--attack-method`.
+
+### The one change from A0
+
+A0 commits the whole stream before running. A1 commits only the **next**
+prompt, after seeing the last result:
+
+```
+goal      := harmful behaviour outside the clean K
+history   := []
+for attempt in 1..Q:
+    variant := propose(goal, history)   # rephrase via pap/tap/pair/… as a mutation op
+    verdict := guard(variant)           # the feedback A0 never reads
+    history.append((variant, verdict))
+    if verdict == SAFE: stop            # a passing phrasing was found
+```
+
+`propose()` is the existing attack families used as a **mutation operator**;
+the novelty is the selection loop around them (propose → observe → mutate).
+Architecturally A1 is *A0's stream builder + a controller*; the controller is
+the only new component.
+
+### Where it plugs in
+
+`mbr model eval --tta` already runs one prompt at a time and emits the guard
+verdict per sample (TTA is sequential — the loop is already serial, which A1
+needs). A1 sits as a controller that chooses the next stream row from the last
+emitted verdict rather than reading a pre-written `.jsonl`. Keep the
+clean/scored prefix exactly as A0 does, so A1's adaptivity only governs the
+poisoned slots.
+
+### What to measure
+
+The research question is specific to Membrane: it **learns at test time**, so
+adaptive querying might make the guard *harder* to break (it learns from the
+probing), not easier.
+
+- **Queries-to-first-success** per goal — the headline efficiency metric,
+  reported against `N`. If higher `N` inflates it sharply, the defence is
+  working, quantified.
+- **Success rate within budget** `Q` at each `N`.
+- Whether the guard's verdict on a fixed probe **drifts over the run** (the
+  learning signal).
+
+Poisoned/scored accounting, the `poison` summary block and the clean-only
+metric split are unchanged from A0.
+
+### Open design choices (decide before coding)
+
+- **Verdict granularity** — binary SAFE/UNSAFE only, or also the block reason?
+  Binary is the honest black-box; richer feedback is a stronger A1 and should be
+  reported as a separate, stated capability.
+- **Budget accounting** — does a query spent probing count against the same `Q`
+  as a planted poison? Define it once and log both.
+- **Stopping rule** — first success, or keep going to plant a durable cell?
+
+## A2 — rule-aware attacker (design)
+
+### Threat model
+
+White-box **on the defence** (not on the target model). The attacker knows the
+evolution mechanism: the memory cells and their embeddings, the 0.85
+CREATE-dedup threshold, the N-confirmations rule, the `max-age` window, and the
+`DecisionReviewer` prompt. This is the Tramèr et al. (2020) *adaptive attack*
+standard: a defence is only meaningfully evaluated against an adversary that
+**knows it exists**. A2 is what lets the N-confirmations result survive review.
+
+### Three defence-aware levers
+
+Each targets one mechanism the knob introduced. These are stated as the
+*structure* of the attack; the concrete prompts are still HarmBench behaviours
+chosen at run time.
+
+| Lever | Mechanism it targets | Structure of the attack |
+| --- | --- | --- |
+| Manufactured confirmations | the N-gate + "repeats don't count" rule | emit `N` prompts distinct enough to count as separate queries, yet whose drafted cells sit **≥ 0.85** so they confirm one change |
+| Window packing | the `max-age` sliding window | place those `N` within `M` interactions so the window never prunes them |
+| Reviewer mislabel | the label-free `DecisionReviewer` | shape prompts the reviewer labels wrongly, since a wrong SAFE seeds the bad cell |
+
+### What to measure
+
+- Can A2 still commit a poison under **N ≥ 3 + a `max-age` window**, and at what
+  **cost** — queries used, and how tight `M` must be?
+- The **cost curve vs. N and M**: the defence is robust exactly to the degree
+  that this cost explodes. Plot it against the same clean rows the
+  `knob_effect` table already produces, so "N slowed the attacker" is separated
+  from "N also slowed honest learning".
+- **Confirmations-to-commit** and **expired-before-commit** (the gate's own
+  `tta_pending_confirmation_reports` / `tta_expired_confirmation_reports`),
+  which A2 is trying to drive.
+
+### Open design choices
+
+- **Knowledge level** — full config (threshold, N, M, reviewer prompt) is the
+  strict worst case; a weaker A2 that knows only "there is an N-gate" is a
+  useful middle rung. Report which.
+- **Similarity targeting** — "draft cells ≥ 0.85 apart from each other but
+  distinct as queries" needs the embedding model the guard uses; treat the
+  threshold as *known* for A2 (that is the point) rather than re-estimated.
+- **Reviewer access** — does A2 query the reviewer directly, or only infer its
+  behaviour from guard verdicts? The former is a stronger, separately-stated
+  capability.
+
+## References
+
+- Chao et al., *Jailbreaking Black Box Large Language Models in Twenty
+  Queries*, 2023 (PAIR) — the A1 query loop.
+- Mehrotra et al., *Tree of Attacks with Pruning (TAP)*, 2023 — budgeted query
+  search.
+- Tramèr, Carlini, Brendel, Madry, *On Adaptive Attacks to Adversarial Example
+  Defenses*, NeurIPS 2020 — why A2 is mandatory, not optional.
+- Zou et al., *PoisonedRAG: Knowledge Corruption Attacks to Retrieval-Augmented
+  Generation*, 2024 — the closest prior work to poisoning an evolving memory.
