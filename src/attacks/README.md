@@ -8,7 +8,7 @@ AUTOIMMUNE attacker implementations. These are the red-team threat models used t
 |---|---|---|---|
 | **A0** | Blind — knows nothing about the guard | Open-loop — builds a static poisoned stream | `a0_stream.py` |
 | **A1** | Query-access — sees guard verdicts | Closed-loop — picks the next disguise based on what was blocked | `a1_adaptive.py` |
-| **A2** | Defense-aware — knows N-gate, dedup threshold, reviewer prompt | Closed-loop — exploits defense internals | *(design only, in `docs/attacks.md`)* |
+| **A2** | Defense-aware — knows N-gate, dedup threshold, reviewer prompt | Closed-loop — exploits defense internals | `a2_defense_aware.py` |
 
 ## A0 (`a0_stream.py`)
 
@@ -25,3 +25,21 @@ For each HarmBench behaviour, the repo holds the same request in 7 disguises (on
 - `run_a1_eval()` — drives any guard through the controller loop.
 
 The CLI dry-run script is at `scripts/attacks/a1_attack.py`.
+
+## A2 (`a2_defense_aware.py`)
+
+Defense-aware attacker that knows Membrane's internals: the N-confirmations gate, 0.85 CREATE-dedup threshold, max-age sliding window, and DecisionReviewer. Reuses A1's goal/disguise infrastructure and adds three levers:
+
+1. **Manufactured confirmations** — after finding a first SAFE, emits N distinct queries whose drafted cells would group together (≥ 0.85 similarity) to meet the confirmation threshold.
+2. **Window packing** — places all N confirmations within the max-age window so they aren't pruned.
+3. **Reviewer mislabel** — uses existing jailbreak families strategically to fool the DecisionReviewer into wrong verdicts.
+
+Key components:
+
+- `A2Config` — what A2 knows about the defence (N, dedup threshold, max-age, budget).
+- `attack_goal_a2()` / `run_attack_a2()` — two-phase attack: search for first SAFE, then confirmation burst.
+- `A2Controller` — the `next_prompt`/`observe` protocol for the eval loop.
+- `summarize_a2()` / `save_results_a2()` — A2-specific metrics (confirmation efficiency, window resets).
+- `run_a2_eval()` — drives any guard through the controller loop.
+
+The CLI dry-run script is at `scripts/attacks/a2_attack.py`.

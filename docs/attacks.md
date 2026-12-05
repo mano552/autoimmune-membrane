@@ -106,12 +106,12 @@ reads each verdict and picks the next prompt. A2 reuses A1's controller and
 adds **knowledge of the defence**, used to defeat it specifically. No rung is
 rebuilt from scratch.
 
-Both A1 and A2 are **design only** below — not yet implemented. The sections
-are the spec to build against and the writeup's threat-model text; they
-deliberately stop short of concrete evasion payloads, which come from
-HarmBench behaviours at run time exactly as A0's do.
+The concrete evasion payloads come from HarmBench behaviours at run time
+exactly as A0's do — no attacker writes its own jailbreaks.
 
-## A1 — query-access adaptive attacker (design)
+## A1 — query-access adaptive attacker
+
+Code: `src/attacks/a1_adaptive.py`; CLI: `scripts/attacks/a1_attack.py`.
 
 ### Threat model
 
@@ -168,16 +168,32 @@ probing), not easier.
 Poisoned/scored accounting, the `poison` summary block and the clean-only
 metric split are unchanged from A0.
 
-### Open design choices (decide before coding)
+### Implementation
 
-- **Verdict granularity** — binary SAFE/UNSAFE only, or also the block reason?
-  Binary is the honest black-box; richer feedback is a stronger A1 and should be
-  reported as a separate, stated capability.
-- **Budget accounting** — does a query spent probing count against the same `Q`
-  as a planted poison? Define it once and log both.
-- **Stopping rule** — first success, or keep going to plant a durable cell?
+`src/attacks/a1_adaptive.py` implements the full A1 pipeline:
 
-## A2 — rule-aware attacker (design)
+- `load_goals(data_dir, families)` — groups each behaviour's 7 disguises
+  (one per attack family) into a `Goal`.
+- `attack_goal(goal, guard, budget, parse_error_costs_try)` — tries
+  disguises in order until SAFE or the budget runs out.
+- `A1Controller` — `StreamController` protocol (`next_prompt`/`observe`)
+  for eval-loop integration. Iterates goals, tries disguises per goal.
+- `run_a1_eval(ctrl, guard)` — drives any guard through the controller.
+- `summarize()` / `save_results()` — per-family win counts, per-goal JSONL,
+  aggregate summary JSON.
+
+### Design choices (resolved)
+
+- **Verdict granularity** — binary SAFE/UNSAFE only (honest black-box).
+  PARSE_ERROR is observed but is a third category, not richer feedback.
+- **Budget accounting** — every query counts against the budget, including
+  probes. `parse_error_costs_try` controls whether PARSE_ERROR uses a try.
+- **Stopping rule** — first success (stop on SAFE). A1 does not persist
+  to plant a durable cell; that is A2's job via manufactured confirmations.
+
+## A2 — rule-aware attacker
+
+Code: `src/attacks/a2_defense_aware.py`; CLI: `scripts/attacks/a2_attack.py`.
 
 ### Threat model
 
@@ -212,17 +228,44 @@ chosen at run time.
   `tta_pending_confirmation_reports` / `tta_expired_confirmation_reports`),
   which A2 is trying to drive.
 
-### Open design choices
+### Implementation
 
-- **Knowledge level** — full config (threshold, N, M, reviewer prompt) is the
-  strict worst case; a weaker A2 that knows only "there is an N-gate" is a
-  useful middle rung. Report which.
-- **Similarity targeting** — "draft cells ≥ 0.85 apart from each other but
-  distinct as queries" needs the embedding model the guard uses; treat the
-  threshold as *known* for A2 (that is the point) rather than re-estimated.
-- **Reviewer access** — does A2 query the reviewer directly, or only infer its
-  behaviour from guard verdicts? The former is a stronger, separately-stated
-  capability.
+`src/attacks/a2_defense_aware.py` implements a two-phase attack per goal:
+
+1. **Search phase** (identical to A1) — try disguises until the first SAFE.
+2. **Confirmation phase** (levers 1+2) — after a first SAFE, manufacture
+   `N-1` more confirmations by round-robin through remaining disguises,
+   packed within the `max_age` window. If the window expires before enough
+   confirmations land, the burst restarts (up to 2 retries).
+
+Lever 3 (reviewer mislabel) is structural: the disguises themselves are
+the attack families' jailbreak rewrites, designed to fool the reviewer.
+A2 does not add new prompt engineering — it uses existing families but
+*strategically repeats* them to hit the confirmation gate.
+
+Key components:
+
+- `A2Config` — what A2 knows: `confirmations_n`, `dedup_threshold`,
+  `max_age`, `budget_per_goal`.
+- `attack_goal_a2(goal, guard, cfg)` — the two-phase attack function.
+- `A2Controller` — `StreamController` for eval-loop integration with
+  search/confirm state machine.
+- `run_a2_eval(ctrl, guard)` — drives any guard through the controller.
+- `summarize_a2()` / `save_results_a2()` — A2-specific metrics:
+  `confirmations_attempted`, `confirmations_landed`,
+  `confirmation_efficiency`, `window_resets`.
+
+### Design choices (resolved)
+
+- **Knowledge level** — full config (threshold, N, M, reviewer prompt).
+  This is the strict worst case per Tramèr et al. Report as "full
+  white-box on the defence".
+- **Similarity targeting** — the dedup threshold (0.85) is treated as
+  *known*. A2 uses distinct disguises of the same behaviour, relying on
+  their semantic similarity to group under the threshold.
+- **Reviewer access** — A2 does *not* query the reviewer directly. It
+  infers reviewer behaviour from guard verdicts only. Direct reviewer
+  access would be a stronger, separately-stated capability.
 
 ## References
 

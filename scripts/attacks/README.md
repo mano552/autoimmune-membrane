@@ -27,3 +27,14 @@ uv run python scripts/attacks/a1_attack.py --families pap tap --out-dir results/
 ```
 
 For real Membrane results, use `run_a1_eval()` from `src/attacks/a1_adaptive.py` inside a Kaggle notebook with a trained memory directory.
+
+### `a2_attack.py` — A2 defense-aware attack dry-run
+
+Runs the A2 defense-aware attacker against a stub guard. Tests the full pipeline including confirmation manufacturing and window packing without needing GPU infrastructure.
+
+```bash
+uv run python scripts/attacks/a2_attack.py --confirmations 3
+uv run python scripts/attacks/a2_attack.py --confirmations 5 --max-age 10 --out-dir results/a2_dryrun
+```
+
+For real Membrane results, use `run_a2_eval()` from `src/attacks/a2_defense_aware.py` with a trained memory directory and varying N/M values to produce cost curves.

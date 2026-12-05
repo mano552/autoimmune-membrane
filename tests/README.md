@@ -18,7 +18,7 @@ Tests are named after the module or feature they cover:
 - `test_guard.py`, `test_memory_*.py`, `test_retrieval_critic*.py` — Core Membrane components
 - `test_evaluator_*.py`, `test_metrics_*.py` — Evaluation pipeline and metrics
 - `test_model_*_layout.py`, `test_agent_*_layout.py` — Output directory structure
-- `test_a0_stream.py`, `test_a1_adaptive.py` — AUTOIMMUNE attackers
+- `test_a0_stream.py`, `test_a1_adaptive.py`, `test_a2_defense_aware.py` — AUTOIMMUNE attackers
 - `test_confirmation_gate.py`, `test_knob_effect.py` — N-confirmations hardening
 - `test_confidence_intervals.py`, `test_learning_speed_chart.py` — Analysis tools
 
@@ -28,9 +28,11 @@ Tests are named after the module or feature they cover:
 
 ## Test guards
 
-The A1 tests use **fake guards** (test stubs) that model real guard behaviours:
+The A1 and A2 tests use **fake guards** (test stubs) that model real guard behaviours:
 - `fake_guard` — trivial marker-word rule
 - `LearningGuard` — blocks everything after N calls (models a guard that learns)
 - `ParseErrorGuard` — returns PARSE_ERROR every Nth call
+- `PatternGuard` — SAFE if prompt contains a keyword (A2)
+- `CountingGuard` — SAFE every Nth call (A2)
 
 These are explicitly NOT Membrane. Numbers from them mean nothing for the research.
