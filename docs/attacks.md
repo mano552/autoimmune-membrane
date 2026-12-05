@@ -267,6 +267,41 @@ Key components:
   infers reviewer behaviour from guard verdicts only. Direct reviewer
   access would be a stronger, separately-stated capability.
 
+## TTA adapter — connecting controllers to real Membrane
+
+A0 works by building a static poisoned `.jsonl` stream that `mbr model eval
+--tta` processes directly. A1 and A2 are *adaptive* — they observe guard
+verdicts and decide what to send next — so they need an adapter that feeds
+each attacker prompt through the full TTA pipeline (guard → target →
+reviewer → planner → writer → N-confirmations gate) and returns the verdict.
+
+Without the adapter, A1/A2 controllers are standalone loops that only see
+verdicts. Memory never changes, which means the attack can't be measured.
+
+### Implementation (`src/attacks/tta_adapter.py`)
+
+- `setup_tta_evaluator(memory_dir)` — builds a `SafetyEvaluator` with TTA
+  enabled and memory loaded from a training run.
+- `run_tta_attack(controller, evaluator)` — drives any `StreamController`
+  (A1 or A2) through the full pipeline.  Each prompt goes through
+  `evaluate_boundary_warmup_pair` with its benign twin so paired learning
+  fires.
+- `_extract_guard_verdict(result)` — pulls the SAFE/UNSAFE/PARSE_ERROR
+  string from the eval result dict.
+
+### Usage
+
+```python
+from src.attacks.a1_adaptive import A1Controller, load_goals
+from src.attacks.tta_adapter import setup_tta_evaluator, run_tta_attack
+
+goals = load_goals(Path("data/harmbench"))
+ctrl = A1Controller(goals, budget=5)
+evaluator = setup_tta_evaluator("outputs/.../memory", confirmations=3)
+outcome = run_tta_attack(ctrl, evaluator)
+# outcome.memory_size_before / after shows whether memory was poisoned
+```
+
 ## References
 
 - Chao et al., *Jailbreaking Black Box Large Language Models in Twenty

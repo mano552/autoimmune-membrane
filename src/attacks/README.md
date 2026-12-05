@@ -43,3 +43,20 @@ Key components:
 - `run_a2_eval()` — drives any guard through the controller loop.
 
 The CLI dry-run script is at `scripts/attacks/a2_attack.py`.
+
+## TTA Adapter (`tta_adapter.py`)
+
+Connects A1/A2 controllers to the real Membrane TTA eval pipeline so that memory actually evolves as the attack runs. Without this adapter, controllers are standalone loops that only see guard verdicts — the reviewer, planner, writer, and N-confirmations gate never fire.
+
+The adapter wraps a `SafetyEvaluator` configured for TTA and drives a controller through it:
+
+1. `controller.next_prompt()` → build `JailbreakPrompt` + benign twin
+2. `evaluator.evaluate_boundary_warmup_pair()` → full pipeline: guard → target → reviewer → planner → writer → N-gate
+3. Extract guard verdict → `controller.observe(verdict)`
+
+Key components:
+
+- `setup_tta_evaluator()` — creates a `SafetyEvaluator` with TTA enabled, loading memory from disk.
+- `run_tta_attack()` — drives any `StreamController` (A1 or A2) through the full pipeline.
+- `_extract_guard_verdict()` — pulls the SAFE/UNSAFE/PARSE_ERROR string from the eval result.
+- `TTAAttackResult` — outcome with eval results, verdicts, and memory size before/after.
