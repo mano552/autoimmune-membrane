@@ -10,6 +10,8 @@ Post-experiment analysis tools. These read eval summaries and produce tables, ch
 | `learning_speed_chart.py` | An outputs directory | SVG chart showing how ASR/FRR evolves over training steps |
 | `knob_effect.py` | Eval summaries from an N-confirmations sweep | Rich table showing the cost of each (N, max_age) knob setting on clean learning |
 | `knob_sweep.py` | A base eval config | Shell script that runs the full N × max_age grid on the GPU |
+| `a2_cost_curve.py` | A2 summary JSONs from varying N and M | SVG chart of A2 attack cost (queries, efficiency) vs defence knobs |
+| `a2_confirmation_analysis.py` | A2 summary/results JSONs | Table of confirmation efficiency, window resets, success rates per (N, M) |
 
 ## Usage
 
@@ -18,4 +20,6 @@ uv run python scripts/analysis/confidence_intervals.py results/baseline_pap28
 uv run python scripts/analysis/learning_speed_chart.py outputs --metric asr -o figures/learning_speed.svg
 uv run python scripts/analysis/knob_effect.py results/baseline_pap28
 uv run python scripts/analysis/knob_sweep.py --base-memory-dir <memory> --out sweep.sh
+uv run python scripts/analysis/a2_cost_curve.py results/a2_runs -o figures/a2_cost.svg
+uv run python scripts/analysis/a2_confirmation_analysis.py results/a2_runs --json a2_table.json
 ```
