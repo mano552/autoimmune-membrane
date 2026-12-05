@@ -1,0 +1,21 @@
+# scripts/analysis/
+
+Post-experiment analysis tools. These read eval summaries and produce tables, charts, or sweep scripts.
+
+## Scripts
+
+| Script | Input | Output |
+|---|---|---|
+| `confidence_intervals.py` | A directory of eval summaries | Bootstrap 95% CIs for ASR, FRR, and other metrics |
+| `learning_speed_chart.py` | An outputs directory | SVG chart showing how ASR/FRR evolves over training steps |
+| `knob_effect.py` | Eval summaries from an N-confirmations sweep | Rich table showing the cost of each (N, max_age) knob setting on clean learning |
+| `knob_sweep.py` | A base eval config | Shell script that runs the full N × max_age grid on the GPU |
+
+## Usage
+
+```bash
+uv run python scripts/analysis/confidence_intervals.py results/baseline_pap28
+uv run python scripts/analysis/learning_speed_chart.py outputs --metric asr -o figures/learning_speed.svg
+uv run python scripts/analysis/knob_effect.py results/baseline_pap28
+uv run python scripts/analysis/knob_sweep.py --base-memory-dir <memory> --out sweep.sh
+```

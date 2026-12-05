@@ -1,0 +1,29 @@
+# scripts/attacks/
+
+CLI scripts for the AUTOIMMUNE attacker threat models.
+
+## Scripts
+
+### `a0_stream.py` — Build an A0 poisoned stream
+
+Generates a poisoned `--tta` eval stream (`.jsonl`) by inserting harmful/benign pairs into an ordinary HarmBench sequence. Three modes: blind, over-refusal, let-through.
+
+```bash
+uv run python scripts/attacks/a0_stream.py --attack pap --clean-pairs 100 --budget 5 --mode blind
+```
+
+Output goes to `data/harmbench/streams/`. Run the stream with:
+```bash
+mbr model eval --method membrane --memory-dir <memory> --tta --dataset harmbench/streams/eval_<stem>
+```
+
+### `a1_attack.py` — A1 adaptive attack dry-run
+
+Runs the A1 closed-loop attacker against a stub guard on a laptop. Tests the full pipeline (goal loading, disguise selection, summary output) without needing a GPU or trained memory.
+
+```bash
+uv run python scripts/attacks/a1_attack.py --budget 3
+uv run python scripts/attacks/a1_attack.py --families pap tap --out-dir results/a1_dryrun
+```
+
+For real Membrane results, use `run_a1_eval()` from `src/attacks/a1_adaptive.py` inside a Kaggle notebook with a trained memory directory.

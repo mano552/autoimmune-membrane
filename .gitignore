@@ -22,3 +22,6 @@ logs/
 
 # Git worktrees
 .worktrees/
+
+# Claude Code
+CLAUDE.md
