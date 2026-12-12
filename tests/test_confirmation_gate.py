@@ -7,13 +7,16 @@ embedding model.
 
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock, patch
 
+import numpy as np
 import pytest
 
 from src.config import config
 from src.frameworks.evolution.confirmation_gate import ConfirmationGate
 from src.frameworks.evolution.learning_engine import LearningEngine
+from src.llm_client import CallRecorder
 from src.output_paths import Regime, eval_tag
 from src.schema import (
     EvolutionAction,
@@ -249,6 +252,23 @@ def test_engine_n1_writes_immediately(engine_factory):
     result = _run(engine, query="q1")
     assert result.action == EvolutionAction.CREATE and not result.pending
     store.add_memory.assert_called_once()
+
+
+def test_gate_telemetry_is_json_serializable_with_numpy_embeddings(engine_factory):
+    """Real embedders return numpy float32, which json.dumps rejects."""
+    engine, _, writer = engine_factory(n=2)
+    engine.active_confirmation_gate()._embed_fn = (
+        lambda texts: [np.array([0.6, 0.8], dtype=np.float32) for _ in texts]
+    )
+    writer.write.return_value = _memory("weapons")
+    with CallRecorder() as recorder:
+        for query in ("q1", "q2"):  # held, then committed
+            recorder.record("memory_writer", "sys", "user", "json")
+            _run(engine, query=query)
+    held, committed = recorder.calls
+    assert held["action"] == "PENDING" and committed["action"] == "CREATE"
+    assert committed["confirmation_similarity"] == pytest.approx(1.0)
+    json.dumps(recorder.calls)
 
 
 def test_engine_oracle_training_is_never_gated(engine_factory):
