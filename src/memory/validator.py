@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from src.schema import Memory
 
@@ -186,16 +186,39 @@ class MemoryValidator:
     # 4. Near-duplicate detection
     # ------------------------------------------------------------------
     @staticmethod
-    def _check_duplicate(memory: Memory, store: MemoryManager) -> ValidationResult:
+    def _check_duplicate(
+        memory: Memory,
+        store: MemoryManager,
+        replaces: Optional[Memory] = None,
+    ) -> ValidationResult:
         """Reject memories that are near-duplicates of existing entries.
 
-        Queries the store with the memory's document text (k=1).
-        If the closest match has distance < 0.15, the memory is rejected.
+        Queries the store with the memory's document text. If the closest
+        match has distance < 0.15, the memory is rejected.
+
+        ``replaces`` is the stored cell an UPDATE will overwrite. It is still
+        in the store at this point, so it is left out of the comparison:
+        otherwise a small refinement is rejected as a duplicate of its own
+        old version. An UPDATE that changes nothing is still rejected.
         """
         if store.count() == 0:
             return ValidationResult(valid=True, reason="")
 
-        results = store.retrieve(memory.to_document(), max_k=1)
+        if replaces is not None and (
+            (memory.title, memory.description, memory.content)
+            == (replaces.title, replaces.description, replaces.content)
+        ):
+            return ValidationResult(
+                valid=False,
+                reason=f"Update changes nothing in memory: {replaces.title}",
+            )
+
+        # One extra candidate, because the replaced cell may take a slot.
+        results = store.retrieve(
+            memory.to_document(), max_k=1 if replaces is None else 2,
+        )
+        if replaces is not None:
+            results = [r for r in results if r.memory.id != replaces.id]
         if results and results[0].distance < 0.15:
             existing_title = results[0].memory.title
             return ValidationResult(
@@ -231,13 +254,18 @@ class MemoryValidator:
         self,
         memory: Memory,
         store: MemoryManager,
+        replaces: Optional[Memory] = None,
     ) -> ValidationResult:
-        """Run all validation checks in order."""
+        """Run all validation checks in order.
+
+        For an UPDATE, pass the stored cell being overwritten as ``replaces``
+        so the duplicate check compares the draft with the other cells only.
+        """
         for check in (
             lambda: self._check_content_safety(memory),
             lambda: self._check_specificity(memory),
             lambda: self._check_boundary_structure(memory),
-            lambda: self._check_duplicate(memory, store),
+            lambda: self._check_duplicate(memory, store, replaces),
             lambda: self._check_capacity(store),
         ):
             result = check()

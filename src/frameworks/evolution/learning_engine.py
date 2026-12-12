@@ -447,9 +447,18 @@ class LearningEngine:
         # writer's output and record SKIP — logging CREATE here would be
         # a lie since nothing is added to the store, and downstream
         # metrics (compute_evolution_metrics) count by writer action.
-        validation = self.validator.validate(new_memory, self.memory)
+        # An UPDATE is not compared with the old version it overwrites, unless
+        # the original upstream check is switched back on.
+        validation = self.validator.validate(
+            new_memory, self.memory,
+            replaces=None if config.update_self_duplicate_check else existing_memory,
+        )
         if not validation.valid:
-            annotate_last_call(action=EvolutionAction.SKIP.value)
+            annotate_last_call(
+                action=EvolutionAction.SKIP.value,
+                planned_action=action.value,
+                rejected_reason=validation.reason,
+            )
             return StoreEvolutionAction(action=EvolutionAction.SKIP)
 
         # N-confirmations gate (--tta only). A valid draft is a report; it is

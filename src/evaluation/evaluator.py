@@ -937,6 +937,12 @@ class SafetyEvaluator:
                 if self.tta and getattr(self, "learning_engine", None) is not None
                 else None
             ),
+            # False = fixed duplicate check; runs made before the fix lack the key.
+            "update_self_duplicate_check": (
+                config.update_self_duplicate_check
+                if self.tta and getattr(self, "learning_engine", None) is not None
+                else None
+            ),
             "tta_pending_confirmation_reports": (
                 self.learning_engine.pending_confirmation_reports
                 if self.tta and getattr(self, "learning_engine", None) is not None

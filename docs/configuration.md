@@ -62,6 +62,7 @@ Models starting with `gpt-5` use the OpenAI Responses API. All others use the Ch
 | `tta_confirmations` | int | `1` | `TTA_CONFIRMATIONS` | **AUTOIMMUNE modification.** N-confirmations knob: under `--tta`, each reviewer-driven memory write is held until N reports from distinct queries agree on the same change. `1` writes immediately (upstream behaviour). Training is never gated. CLI: `--confirmations`. See `docs/memory-system.md#n-confirmations-gate`. |
 | `tta_confirmation_similarity` | float | `0.85` | `TTA_CONFIRMATION_SIMILARITY` | Cosine similarity between drafted cell documents at or above which two CREATE reports count as the same pattern. **Uncalibrated** — read `confirmation_similarity` from the `memory_writer` steps of a pilot run before relying on it. |
 | `tta_confirmation_max_age` | int \| None | `None` | `TTA_CONFIRMATION_MAX_AGE` | **AUTOIMMUNE.** Sliding window (interactions) within which a change must gather its N confirmations; stale one-off reports are pruned. `None` = no expiry. CLI: `--confirmation-max-age` (needs `--tta`). See `docs/memory-system.md#n-confirmations-gate`. |
+| `update_self_duplicate_check` | bool | `False` | `UPDATE_SELF_DUPLICATE_CHECK` | **AUTOIMMUNE fix.** `True` restores the upstream duplicate check, which compares an UPDATE with the old version of the cell it replaces and so rejects most small refinements. Use it only to reproduce runs made before the fix. See `docs/memory-system.md#duplicate-check-on-update`. |
 
 ### Policy Configuration
 
@@ -216,6 +217,7 @@ pinned to one attack-method per invocation, so `<attack>` is always present.
 `_with-external-memory` is appended when `--memory-dir` points outside the colocated experiment.
 `_seed<N>` is appended when `--stream-seed N` is passed (a `--tta` variance axis).
 `_conf<N>` is appended after it when `--confirmations N` is passed with N > 1.
+`_selfdup` is appended last on `--tta` evals run with `UPDATE_SELF_DUPLICATE_CHECK=true`.
 
 #### TTA → run-namespace
 

@@ -221,6 +221,25 @@ precise* than the oracle for that case (faithful to `JudgeVerdict.JAILBROKEN`
   [N-confirmations gate](#n-confirmations-gate) until N distinct queries
   agree.
 
+### Duplicate check on UPDATE
+
+**AUTOIMMUNE fix — differs from upstream Membrane.** Before a write, the
+validator rejects a draft whose nearest stored cell is closer than 0.15. An
+UPDATE's old version is still in the store at that moment, so upstream rejects
+most small refinements as duplicates of themselves. The engine now passes the
+cell being replaced (`validate(..., replaces=existing_memory)`), and the draft
+is compared with the *other* cells only. An UPDATE that changes nothing is
+still rejected. CREATE is unchanged, and the fix applies to training as well as
+`--tta`.
+
+`UPDATE_SELF_DUPLICATE_CHECK=true` restores the upstream check, to reproduce
+runs made before the fix. Such `--tta` evals get a `_selfdup` folder suffix.
+Every `--tta` `summary.json` records `update_self_duplicate_check`; a summary
+without that key predates the fix. Do not average runs from before and after it.
+
+A rejected draft now annotates its `memory_writer` step with `planned_action`
+and `rejected_reason` next to `action: "SKIP"`.
+
 ### N-confirmations gate
 
 **AUTOIMMUNE modification — not part of upstream Membrane.** Implemented in

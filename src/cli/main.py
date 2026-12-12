@@ -701,6 +701,7 @@ def eval(
                 judge=evl_model, external_memory=external_memory,
                 stream_seed=stream_seed, confirmations=n_confirmations,
                 confirmation_max_age=config.tta_confirmation_max_age,
+                update_self_duplicate_check=tta and config.update_self_duplicate_check,
             )
 
             if no_save:
@@ -1451,6 +1452,7 @@ def agent_eval(
         "stage": "eval",
         "tta": tta,
         "tta_confirmations": n_confirmations if tta else None,
+        "update_self_duplicate_check": config.update_self_duplicate_check if tta else None,
         "splits_source": "eval",
         "attack_method": attack_method.value,
     }
@@ -1469,6 +1471,7 @@ def agent_eval(
             judge=resolved_eval, external_memory=external_memory,
             confirmations=n_confirmations,
             confirmation_max_age=config.tta_confirmation_max_age,
+            update_self_duplicate_check=tta and config.update_self_duplicate_check,
         )
         ds_label = build_dataset_dir(f"agentharm/{attack_method.value}")
 

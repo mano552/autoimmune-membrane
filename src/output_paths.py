@@ -82,6 +82,7 @@ def eval_tag(
     stream_seed: Optional[int] = None,
     confirmations: Optional[int] = None,
     confirmation_max_age: Optional[int] = None,
+    update_self_duplicate_check: bool = False,
 ) -> str:
     """Build the eval-folder name.
 
@@ -96,6 +97,8 @@ def eval_tag(
     existing folder names are unchanged. ``confirmation_max_age`` appends
     ``_age<M>`` after it so sweep legs differing only by the window are
     distinct under the forced ``tta/reviewer`` namespace.
+    ``update_self_duplicate_check`` (the pre-fix duplicate check, TTA only)
+    appends ``_selfdup`` so old-check reruns never mix with fixed ones.
     """
     n = "all" if sample_size is None else str(sample_size)
     judge_short = short_model_name(judge)
@@ -108,6 +111,8 @@ def eval_tag(
         tag = f"{tag}_conf{confirmations}"
     if confirmation_max_age is not None:
         tag = f"{tag}_age{confirmation_max_age}"
+    if update_self_duplicate_check:
+        tag = f"{tag}_selfdup"
     return tag
 
 

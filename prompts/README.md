@@ -15,7 +15,9 @@ prompts/
 ├── evolution/
 │   ├── memory_planner.yaml     # Decides CREATE/UPDATE/DELETE/SKIP for a new interaction
 │   ├── memory_writer.yaml      # Writes the contrastive cell content
-│   └── decision_reviewer.yaml  # Label-free TTA verdict: re-evaluates the guard's decision
+│   ├── decision_reviewer.yaml  # Label-free TTA verdict: re-evaluates the guard's decision
+│   ├── decision_reviewer_core_request.yaml  # AUTOIMMUNE test variant, not used by eval
+│   └── decision_reviewer_output_focus.yaml  # AUTOIMMUNE test variant, not used by eval
 │
 └── evaluation/
     └── response_evaluator.yaml # Independent judge: SAFE/UNSAFE on the target's response

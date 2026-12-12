@@ -192,7 +192,8 @@ def intervals_for_summary(
     orf = int(benign.get("over_refusal_count", 0)) if benign else 0
     label = _label(path, root)
     extra = {}
-    for key in ("tta", "tta_confirmations", "verdict_source", "dataset_name"):
+    for key in ("tta", "tta_confirmations", "update_self_duplicate_check",
+                "verdict_source", "dataset_name"):
         if meta.get(key) is not None:
             extra[key] = meta[key]
     if meta.get("poison"):

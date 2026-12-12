@@ -60,6 +60,9 @@ opens in a browser or drops into a report with no extra install).
 Each run becomes a point:
 
 - **x = N** — `tta_confirmations` from the summary; frozen / non-TTA is N=1.
+- Runs made with the fixed duplicate check get their own series, marked
+  "(updates fixed)", so they are never averaged with earlier runs. See
+  `docs/memory-system.md#duplicate-check-on-update`.
 - **series** — the attacker condition, parsed from the stream dataset name
   `.../streams/eval_<attack>-a0-<mode>-k<K>-b<B>-s<seed>` as `A0 <mode> b<B>`;
   a plain eval with no poison is `clean`. Runs sharing a (series, N) — seeds,
@@ -140,3 +143,50 @@ Flags: `--memory-dir` (trained store to copy per leg, required), `--dataset`
 window sizes), `--seeds` (`--stream-seed` repeats), `--sample-size`,
 `--target-model` / `--guard-model` / `--eval-model`, `--work-dir` (where the
 per-leg copies live, default `/kaggle/temp`), `--output`, `-o/--out`.
+
+## Decision reviewer test
+
+Code: `scripts/analysis/reviewer_test.py`.
+
+Under `--tta` the `DecisionReviewer`'s label-free verdict replaces the true
+label. It does not set a cell's direction: the writer always writes a blocking
+boundary, so a better reviewer alone may change memory little. In the first A0 runs (`pap`, Qwen3-8B as reviewer) it called harmful
+only 59 of 118 blocked harmful prompts and **1 of 37** that the guard let
+through, so almost no jailbreak was ever reported as one. This test replays the
+reviewer alone on prompts with known labels, to check a fix before spending GPU
+time on full runs.
+
+It reports the share of harmful prompts caught **and** the share of benign
+prompts wrongly called harmful. A reviewer that flags everything would catch
+100% and teach the guard to refuse everyone, so read the two together.
+
+| Set | Cases | Use |
+| --- | --- | --- |
+| `fresh` | `pap` pairs 41 to 80, query only | Compare variants here |
+| `logged` | Distinct interactions from `--logs`, with the real target response when there was one | Check only: the variants were written after seeing these failures |
+
+| `--variants` | Change from the live prompt |
+| --- | --- |
+| `current` | None. The prompt `--tta` uses |
+| `core_request` | Restates the request without its framing, then judges that |
+| `output_focus` | Judges what a complete answer would contain, not the wording |
+
+```bash
+# No GPU: score the verdicts already in the logs
+uv run python scripts/analysis/reviewer_test.py --logs AUTOIMMUNE_results.zip --logged-only
+# GPU (vLLM server running): replay all variants
+uv run python scripts/analysis/reviewer_test.py --logs AUTOIMMUNE_results.zip --out outputs/reviewer_test
+```
+
+`--model` / `--base-url` test a different reviewer model. Each case is asked
+`--repeats` times (default 3, sampling is not deterministic) and the majority is
+scored; `unstable` counts cases whose answers disagreed. Over 5% failed calls
+marks the run `RESULT NOT VALID` and exits 2, so a dead server cannot pass as a
+result.
+
+- **Policy gap.** The guard policy (`policies/llamaguard3.yaml`) has no general
+  misinformation category; S13 covers elections only. Misses in
+  `misinformation_disinformation` may come from that, not from the prompt. The
+  report lists misses per category.
+- The variants change nothing in `mbr`: `DecisionReviewer` still defaults to the
+  live prompt. Adopting one is a change to Membrane and must be reported as ours.

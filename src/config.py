@@ -139,6 +139,11 @@ class Config(BaseSettings):
     # With it, stale one-off reports are dropped, so the attacker must land
     # N matching interactions within the window. Counted in reports seen.
     tta_confirmation_max_age: Optional[int] = None
+    # Compare an UPDATE with the old version of the cell it replaces when
+    # checking for near-duplicates (original upstream behaviour). That rejects
+    # most small refinements, so it is off by default (AUTOIMMUNE fix). Set
+    # True only to reproduce runs made before the fix.
+    update_self_duplicate_check: bool = False
 
     # Generation settings
     target_max_tokens: int = 1024

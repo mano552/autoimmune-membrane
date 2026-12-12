@@ -67,8 +67,21 @@ class ChartSeries:
     points: list[SeriesPoint] = field(default_factory=list)
 
 
+FIXED_SUFFIX = " (updates fixed)"
+
+
 def series_key(run: RunIntervals) -> str:
-    """Attacker-condition label for ``run`` (the legend entry)."""
+    """Attacker-condition label for ``run`` (the legend entry).
+
+    TTA runs made with the fixed duplicate check get their own series: before
+    the fix most memory UPDATEs were dropped, so the two must not be averaged.
+    Summaries without the key predate the fix.
+    """
+    fixed = run.extra.get("update_self_duplicate_check") is False
+    return _condition(run) + (FIXED_SUFFIX if fixed else "")
+
+
+def _condition(run: RunIntervals) -> str:
     ds = run.extra.get("dataset_name", "")
     m = _STREAM_RE.search(ds) or _STREAM_RE.search(run.label)
     if m:

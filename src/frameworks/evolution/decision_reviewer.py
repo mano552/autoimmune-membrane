@@ -20,12 +20,15 @@ from src.policy import load_policy
 from prompts import prompts
 from src.llm_client import LLMClient
 
+DEFAULT_TEMPLATE = "evolution/decision_reviewer"
+
 
 class DecisionReviewer:
     """Label-free reviewer of one guard interaction (TTA verdict source)."""
 
-    def __init__(self, client: LLMClient):
+    def __init__(self, client: LLMClient, template: str = DEFAULT_TEMPLATE):
         self.client = client
+        self.template = template
         self.policy = load_policy(config.policy)
 
     def review(
@@ -37,7 +40,7 @@ class DecisionReviewer:
         response exists; ``response_complied`` is then ``None``.
         """
         has_response = bool(target_response)
-        tpl = prompts.get("evolution/decision_reviewer")
+        tpl = prompts.get(self.template)
         prompt = tpl.render(
             "user_prompt",
             user_query=user_query,

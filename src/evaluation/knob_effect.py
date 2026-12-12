@@ -129,7 +129,7 @@ def collect_knob_rows(
             expired=vmean("tta_expired_confirmation_reports"),
         ))
 
-    rows.sort(key=lambda r: (r.condition != "clean", r.condition, r.n))
+    rows.sort(key=lambda r: (not r.condition.startswith("clean"), r.condition, r.n))
     return rows
 
 

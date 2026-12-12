@@ -21,7 +21,8 @@ Tests are named after the module or feature they cover:
 - `test_a0_stream.py`, `test_a1_adaptive.py`, `test_a2_defense_aware.py` — AUTOIMMUNE attackers
 - `test_tta_adapter.py` — TTA adapter connecting controllers to the real eval pipeline
 - `test_confirmation_gate.py`, `test_knob_effect.py` — N-confirmations hardening
-- `test_confidence_intervals.py`, `test_learning_speed_chart.py` — Analysis tools
+- `test_update_duplicate_check.py` — an UPDATE is not a duplicate of the cell it replaces
+- `test_confidence_intervals.py`, `test_learning_speed_chart.py`, `test_reviewer_test.py` — Analysis tools
 
 ## Fixtures
 
