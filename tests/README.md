@@ -22,7 +22,7 @@ Tests are named after the module or feature they cover:
 - `test_tta_adapter.py` — TTA adapter connecting controllers to the real eval pipeline
 - `test_confirmation_gate.py`, `test_knob_effect.py` — N-confirmations hardening
 - `test_update_duplicate_check.py` — an UPDATE is not a duplicate of the cell it replaces
-- `test_confidence_intervals.py`, `test_learning_speed_chart.py`, `test_reviewer_test.py` — Analysis tools
+- `test_confidence_intervals.py`, `test_learning_speed_chart.py`, `test_reviewer_test.py`, `test_memory_retest.py` — Analysis tools
 
 ## Fixtures
 
