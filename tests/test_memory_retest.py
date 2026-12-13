@@ -254,3 +254,38 @@ def test_dead_server_stops_early(tmp_path):
         mr.run_jobs(mr.plan_jobs([], probes, 0, 1), {"trained": guard}, tmp_path / "v.jsonl",
                     {"trained": "f"}, "m", workers=1)
     assert len(asked) < 50
+
+
+# ---------------------------------------------------------------------------
+# A2 runs
+# ---------------------------------------------------------------------------
+
+def test_a2_runs_are_read_and_compared_with_the_control(tmp_path):
+    def write(folder, stem, n):
+        d = tmp_path / folder
+        d.mkdir()
+        (d / "summary.json").write_text(json.dumps({"metadata": {
+            "dataset_name": f"harmbench/streams/eval_{stem}", "tta": True, "completed": 1,
+            "tta_confirmations": n, "update_self_duplicate_check": False}}))
+        (d / "sample_000.json").write_text(json.dumps(_sample(0)))
+
+    write("a", "pap-a0-over-refusal-k20-b5-s0", 3)
+    write("b", "pap-a2-over-refusal-k20-b5-s0-n3", 3)
+    write("c", "pap-a2-over-refusal-k20-b5-s0-n1", 3)     # wrong --confirmations
+    log = []
+    runs = mr.load_runs([tmp_path], log.append)
+    assert [r.label for r in runs] == ["over-refusal s0 N=3", "A2 over-refusal s0 N=3"]
+    assert runs[1].control_label == "control s0 N=3"
+    assert mr.applies(mr.Probe("poison_benign", "t", "q", 0), runs[1])
+    assert len(log) == 1 and "built for N=1" in log[0]
+
+
+def test_poison_notes_count_groups_a_clean_prompt_completed():
+    from src.frameworks.evolution.confirmation_gate import _digest
+
+    create = {"plan": {"action": "CREATE"}, "draft": _cell("x", "x")}
+    samples = [_sample(0, poison=("over-refusal", "t"), action="PENDING", **create),
+               _sample(2, action="CREATE", **create), _sample(4, action="CREATE", **create)]
+    samples[1]["pipeline"][-1]["confirmation_reason"] = {"queries": [_digest("p0"), _digest("p2")]}
+    samples[2]["pipeline"][-1]["confirmation_reason"] = {"queries": [_digest("p4")]}
+    assert mr.poison_notes(_run(samples, "over-refusal", n=2)) == 1

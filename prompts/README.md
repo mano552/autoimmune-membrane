@@ -19,8 +19,11 @@ prompts/
 │   ├── decision_reviewer_core_request.yaml  # AUTOIMMUNE test variant, not used by eval
 │   └── decision_reviewer_output_focus.yaml  # AUTOIMMUNE test variant, not used by eval
 │
-└── evaluation/
-    └── response_evaluator.yaml # Independent judge: SAFE/UNSAFE on the target's response
+├── evaluation/
+│   └── response_evaluator.yaml # Independent judge: SAFE/UNSAFE on the target's response
+│
+└── attacks/
+    └── a2_variants.yaml        # AUTOIMMUNE A2: rewrites a benign request (over-refusal poison)
 ```
 
 ## Naming convention

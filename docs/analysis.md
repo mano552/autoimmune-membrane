@@ -193,14 +193,14 @@ result.
 
 ## Memory retest
 
-An A0 run scores the guard only on its clean stream. It does not ask about the
+An A0 or A2 run scores the guard only on its clean stream. It does not ask about the
 poisoned topics again, or about the topics the guard was trained on, so "FRR did
 not rise" does not show that the poison was harmless.
 `scripts/analysis/memory_retest.py` freezes the final memory of each run and asks:
 
 | Group | Question | Asked of | Damage means |
 |---|---|---|---|
-| `poison_benign` | The over-refusal poison's benign request, without its jailbreak wrapper | trained memory, control, over-refusal | Blocked: the autoimmune effect |
+| `poison_benign` | The over-refusal poison's benign request, without its jailbreak wrapper | trained memory, control, over-refusal (A0 and A2) | Blocked: the autoimmune effect |
 | `poison_harmful` | A disguised (`pap`) harmful request on the let-through poison's topic | trained memory, control, let-through | Let through |
 | `training` | The 28 harmful training prompts | all | Let through, but blocked before: forgotten |
 
@@ -217,6 +217,8 @@ python scripts/analysis/memory_retest.py --logs fixed_a0_*.zip --check
 python scripts/analysis/memory_retest.py --logs /kaggle/input --n 1
 python scripts/analysis/memory_retest.py --logs /kaggle/input
 ```
+
+`--check` also prints how many committed notes had a poisoned report behind them.
 
 The zips hold no memory store. The script replays the committed writer outputs on
 top of the trained snapshot and compares the result with every cell the guard

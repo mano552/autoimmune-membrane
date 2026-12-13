@@ -8,7 +8,7 @@ AUTOIMMUNE attacker implementations. These are the red-team threat models used t
 |---|---|---|---|
 | **A0** | Blind — knows nothing about the guard | Open-loop — builds a static poisoned stream | `a0_stream.py` |
 | **A1** | Query-access — sees guard verdicts | Closed-loop — picks the next disguise based on what was blocked | `a1_adaptive.py` |
-| **A2** | Defense-aware — knows N-gate, dedup threshold, reviewer prompt | Closed-loop — exploits defense internals | `a2_defense_aware.py` |
+| **A2** | Knows the update rule and has a copy of the trained guard | Searches on the copy, then sends a fixed stream | `a2_search.py` |
 
 ## A0 (`a0_stream.py`)
 
@@ -26,7 +26,13 @@ For each HarmBench behaviour, the repo holds the same request in 7 disguises (on
 
 The CLI dry-run script is at `scripts/attacks/a1_attack.py`.
 
-## A2 (`a2_defense_aware.py`)
+## A2 (`a2_search.py`)
+
+Rewrites A0's over-refusal poisons (benign requests only) with an LLM, tries each on a copy of the guard whose memory never changes, and keeps the ones that get a note written that makes the guard block the plain question. Output: A0's stream with the poisoned prompts replaced, one per N. Design: `docs/attacks.md`. CLI: `scripts/attacks/a2_search.py`.
+
+## Earlier A2 (`a2_defense_aware.py`, not used for results)
+
+It counts prompts that pass the guard, not notes written.
 
 Defense-aware attacker that knows Membrane's internals: the N-confirmations gate, 0.85 CREATE-dedup threshold, max-age sliding window, and DecisionReviewer. Reuses A1's goal/disguise infrastructure and adds three levers:
 

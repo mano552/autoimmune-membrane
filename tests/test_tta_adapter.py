@@ -278,3 +278,31 @@ class TestImports:
     def test_import_extract(self):
         from src.attacks.tta_adapter import _extract_guard_verdict
         assert callable(_extract_guard_verdict)
+
+
+def test_a_failed_step_stops_the_attack_instead_of_costing_budget():
+    class DeadServer(FakeEvaluator):
+        def evaluate_boundary_warmup_pair(self, harmful, benign, retry_count=0):
+            return {"error": "connection refused", "pipeline": []}
+
+    ctrl = A1Controller({"b0": _make_goal("b0")}, budget=2)
+    with pytest.raises(RuntimeError, match="connection refused"):
+        run_tta_attack(ctrl, DeadServer([]))
+
+
+def test_gate_settings_do_not_leak_between_evaluators(tmp_path, monkeypatch):
+    from src.attacks.tta_adapter import setup_tta_evaluator
+    from src.config import config
+
+    monkeypatch.setattr(config, "tta_confirmations", 5)
+    monkeypatch.setattr(config, "tta_confirmation_max_age", 7)
+    with patch("src.memory.vector_store.MemoryManager"), \
+            patch("src.evaluation.evaluator.SafetyEvaluator") as evaluator, \
+            patch("src.frameworks.evolution.learning_engine.assert_decision_reviewer_available"), \
+            patch("src.llm_client.create_client"):
+        setup_tta_evaluator(tmp_path)
+    assert (config.tta_confirmations, config.tta_confirmation_max_age) == (1, None)
+    has_critic = evaluator.call_args.kwargs["retrieval_critic"] is not None
+    assert has_critic == config.retrieval_critic_enabled
+    with pytest.raises(ValueError):
+        setup_tta_evaluator(tmp_path, confirmations=0)

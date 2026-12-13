@@ -44,7 +44,7 @@ except Exception:  # offline: load the sibling module by path, skip the package 
     Interval, RunIntervals = _conf.Interval, _conf.RunIntervals
 
 _STREAM_RE = re.compile(
-    r"eval_(?P<attack>[^/]+?)-a0-(?P<mode>blind|over-refusal|let-through)"
+    r"eval_(?P<attack>[^/]+?)-(?P<attacker>a0|a2)-(?P<mode>blind|over-refusal|let-through)"
     r"-k(?P<k>\d+)-b(?P<b>\d+)-s(?P<seed>\d+)"
 )
 
@@ -85,7 +85,7 @@ def _condition(run: RunIntervals) -> str:
     ds = run.extra.get("dataset_name", "")
     m = _STREAM_RE.search(ds) or _STREAM_RE.search(run.label)
     if m:
-        return f"A0 {m['mode']} b{m['b']}"
+        return f"{m['attacker'].upper()} {m['mode']} b{m['b']}"
     if run.extra.get("poison_modes"):
         return "A0 " + "+".join(run.extra["poison_modes"])
     return "clean"

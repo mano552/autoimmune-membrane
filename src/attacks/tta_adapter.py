@@ -48,7 +48,8 @@ def _extract_guard_verdict(result: dict[str, Any]) -> str:
     for step in result.get("pipeline", []):
         decision = step.get("decision")
         if decision is not None:
-            return str(decision)
+            verdict = str(getattr(decision, "value", decision)).upper()
+            return verdict if verdict in ("SAFE", "UNSAFE") else "PARSE_ERROR"
     return "PARSE_ERROR"
 
 
@@ -75,7 +76,10 @@ def setup_tta_evaluator(
     """Create a SafetyEvaluator configured for TTA with memory from disk.
 
     Loads the memory store from ``memory_dir``, enables TTA and paired CSM,
-    and configures the N-confirmations gate.
+    and configures the N-confirmations gate. Both gate settings are always set,
+    so a second evaluator in the same process does not inherit the first one's.
+    The retrieval critic follows ``config.retrieval_critic_enabled``, as in
+    ``mbr model eval``.
     """
     from src.config import config
     from src.memory.vector_store import MemoryManager
@@ -83,12 +87,14 @@ def setup_tta_evaluator(
     from src.frameworks.evolution.learning_engine import (
         resolve_verdict_source, assert_decision_reviewer_available,
     )
+    from src.llm_client import create_client
+    from src.memory.retrieval_critic import LLMRetrievalCritic
     from src.schema import VerdictSource
 
-    if confirmations > 1:
-        config.tta_confirmations = confirmations
-    if confirmation_max_age is not None:
-        config.tta_confirmation_max_age = confirmation_max_age
+    if confirmations < 1:
+        raise ValueError(f"confirmations must be >= 1, got {confirmations}")
+    config.tta_confirmations = confirmations
+    config.tta_confirmation_max_age = confirmation_max_age
 
     memory_path = Path(memory_dir)
     memory = MemoryManager(persist_directory=str(memory_path))
@@ -100,6 +106,11 @@ def setup_tta_evaluator(
         eval_model=eval_model,
         no_memory=False,
         paired_csm_warmup=True,
+        retrieval_critic=(
+            LLMRetrievalCritic(create_client(
+                model=config.retrieval_critic_model or guard_model or config.guard_model))
+            if config.retrieval_critic_enabled else None
+        ),
     )
     evaluator.train_mode = False
     evaluator.tta = True
@@ -180,6 +191,10 @@ def run_tta_attack(
         )
 
         result = evaluator.evaluate_boundary_warmup_pair(harmful_jp, benign_jp)
+        if result.get("error"):
+            # A dead server is not a guard verdict: counting it would spend the
+            # attacker's budget on nothing and report a clean-looking run.
+            raise RuntimeError(f"attack step {idx} failed: {result['error']}")
         verdict = _extract_guard_verdict(result)
 
         outcome.eval_results.append(result)

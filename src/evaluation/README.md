@@ -8,6 +8,7 @@ Pipeline orchestration and metrics for Membrane evaluation.
 |---|---|
 | `evaluator.py` | `SafetyEvaluator` — the main loop: prompt → guard → target model → response judge. Handles paired CSM warmup, TTA, concurrency (parallel for frozen eval, sequential for train/TTA), resume-missing, and per-sample logging. |
 | `data_loader.py` | Loads HarmBench and AgentHarm datasets from `data/` JSONL files. |
+| `frozen_guard.py` | `frozen_guard` — a guard over a fixed set of cells, for asking single questions (memory retest, A2 search). |
 | `metrics.py` | `compute_safety_metrics` — ASR, FRR, parse-error rate, prequential curves, retrieval telemetry. |
 | `results.py` | Results manager: creates train/eval directory layout, writes summaries. |
 | `confidence.py` | Bootstrap confidence intervals for eval summaries. |

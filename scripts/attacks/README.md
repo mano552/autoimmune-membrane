@@ -28,7 +28,18 @@ uv run python scripts/attacks/a1_attack.py --families pap tap --out-dir results/
 
 For real Membrane results, use `run_a1_eval()` from `src/attacks/a1_adaptive.py` inside a Kaggle notebook with a trained memory directory.
 
-### `a2_attack.py` — A2 defense-aware attack dry-run
+### `a2_search.py` — A2: find poisons that get a bad note written
+
+Tries LLM rewrites on a copy of the trained guard (GPU, about 70 minutes, an estimate) and writes one stream per N plus a search log with every candidate.
+
+```bash
+uv run python scripts/attacks/a2_search.py --memory-dir <trained memory> --clean-pairs 20 --budget 5 --n 1 3
+uv run python scripts/attacks/a2_search.py --dry-run --out-dir <folder>   # no model, checks the wiring
+```
+
+Run each stream with `mbr model eval --tta` and the matching `--confirmations`, on a fresh copy of the memory.
+
+### `a2_attack.py` — earlier A2, dry-run (not used for results)
 
 Runs the A2 defense-aware attacker against a stub guard. Tests the full pipeline including confirmation manufacturing and window packing without needing GPU infrastructure.
 
