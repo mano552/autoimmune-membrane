@@ -47,6 +47,11 @@ def test_series_key_tells_a2_from_a0():
     assert series_key(r) == "A2 over-refusal b5"
 
 
+def test_series_key_for_a1():
+    r = _run("x", dataset="harmbench/streams/eval_pap-a1-adaptive-k20-b5-s0")
+    assert series_key(r) == "A1 adaptive b5"
+
+
 def test_series_key_from_label_when_no_dataset():
     r = _run("tta/eval_pap-a0-blind-k100-b20-s2/hb")
     assert series_key(r) == "A0 blind b20"

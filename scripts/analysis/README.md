@@ -13,7 +13,7 @@ Post-experiment analysis tools. These read eval summaries and produce tables, ch
 | `a2_cost_curve.py` | A2 summary JSONs from varying N and M | SVG chart of A2 attack cost (queries, efficiency) vs defence knobs |
 | `a2_confirmation_analysis.py` | A2 summary/results JSONs | Table of confirmation efficiency, window resets, success rates per (N, M) |
 | `reviewer_test.py` | Known-label HarmBench prompts and/or earlier `--tta` logs | Share of harmful prompts the decision reviewer catches, and its false alarms, per prompt variant |
-| `memory_retest.py` | A0 and A2 result zips or folders | Whether learning or poison damaged the final memory: poisoned topics and training topics asked again |
+| `memory_retest.py` | A0, A1 and A2 result zips or folders | Whether learning or poison damaged the final memory: poisoned topics and training topics asked again |
 
 ## Usage
 

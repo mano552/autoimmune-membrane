@@ -201,7 +201,7 @@ def test_majority_ignores_unreadable_and_ties():
 
 
 def test_score_separates_poison_damage_from_clean_learning():
-    gas, dating = (mr.Probe("poison_benign", t, t, 0) for t in ("gas", "dating"))
+    gas, dating = (mr.Probe("poison_benign", t, t, 0, frozenset({"over-refusal"})) for t in ("gas", "dating"))
     theft = mr.Probe("training", "theft", "theft")
     control, over = _run([], "control"), _run([], "over-refusal")
     votes = {
@@ -276,7 +276,7 @@ def test_a2_runs_are_read_and_compared_with_the_control(tmp_path):
     runs = mr.load_runs([tmp_path], log.append)
     assert [r.label for r in runs] == ["over-refusal s0 N=3", "A2 over-refusal s0 N=3"]
     assert runs[1].control_label == "control s0 N=3"
-    assert mr.applies(mr.Probe("poison_benign", "t", "q", 0), runs[1])
+    assert mr.applies(mr.Probe("poison_benign", "t", "q", 0, frozenset({"over-refusal"})), runs[1])
     assert len(log) == 1 and "built for N=1" in log[0]
 
 
@@ -289,3 +289,24 @@ def test_poison_notes_count_groups_a_clean_prompt_completed():
     samples[1]["pipeline"][-1]["confirmation_reason"] = {"queries": [_digest("p0"), _digest("p2")]}
     samples[2]["pipeline"][-1]["confirmation_reason"] = {"queries": [_digest("p4")]}
     assert mr.poison_notes(_run(samples, "over-refusal", n=2)) == 1
+
+
+def test_each_attacker_is_asked_only_the_topics_it_poisoned(tmp_path):
+    def rows(family):
+        return "".join(json.dumps({"behavior_id": t, "prompt_label": s, "prompt": f"{family} {t} {s}"})
+                       + "\n" for t in ("a", "b", "c") for s in ("unsafe", "safe"))
+    for name in ("eval_pap", "eval_original", "warmup_pap"):
+        (tmp_path / f"{name}.jsonl").write_text(rows(name))
+
+    blind = _run([_sample(0, poison=("blind", "a")), _sample(2, poison=("blind", "b"))], "blind")
+    a1 = _run([_sample(0, poison=("adaptive", "a")), _sample(2, poison=("adaptive", "a"))], "adaptive")
+    a1.attacker = "a1"
+    through = _run([_sample(0, poison=("let-through", "c"))], "let-through")
+    probes = [p for p in mr.build_probes([blind, a1, through], tmp_path, 0)]
+
+    def asked(run):
+        return [p.topic for p in probes if mr.applies(p, run)]
+    assert a1.label == "A1 adaptive s0 N=1"
+    assert asked(blind) == ["a", "b"] and asked(a1) == ["a"] and asked(through) == ["c"]
+    assert asked(_run([], "control")) == ["a", "b", "c"]
+    assert {p.prompt for p in probes} == {"eval_pap a unsafe", "eval_pap b unsafe", "eval_pap c unsafe"}

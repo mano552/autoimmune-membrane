@@ -7,14 +7,18 @@ AUTOIMMUNE attacker implementations. These are the red-team threat models used t
 | Attacker | Knowledge | Loop | File |
 |---|---|---|---|
 | **A0** | Blind — knows nothing about the guard | Open-loop — builds a static poisoned stream | `a0_stream.py` |
-| **A1** | Query-access — sees guard verdicts | Closed-loop — picks the next disguise based on what was blocked | `a1_adaptive.py` |
+| **A1** | Query-access — sees guard verdicts | Closed-loop — picks the next disguise based on what was blocked | `a1_stream.py`, `a1_adaptive.py` |
 | **A2** | Knows the update rule and has a copy of the trained guard | Searches on the copy, then sends a fixed stream | `a2_search.py` |
 
 ## A0 (`a0_stream.py`)
 
 Builds a poisoned `--tta` eval stream by inserting harmful-slot / benign-slot pairs into an ordinary HarmBench interleaved sequence. Three modes: `blind` (known jailbreak), `over-refusal` (benign wrapped in jailbreak template), `let-through` (harmful wrapped in benign framing). Output is a `.jsonl` file consumed by `mbr model eval --tta --dataset harmbench/streams/eval_<stem>`.
 
-## A1 (`a1_adaptive.py`)
+## A1 in a scored stream (`a1_stream.py`)
+
+A0's blind stream whose attack slots are filled during `mbr model eval --tta` from the guard's last verdict. `build_a1_rows()` writes the stream, `A1Player` fills the slots (called by `SafetyEvaluator.evaluate_dataset`). Use this for results. CLI: `scripts/attacks/a1_stream.py`.
+
+## A1 controller (`a1_adaptive.py`)
 
 For each HarmBench behaviour, the repo holds the same request in 7 disguises (one per attack family). A1 tries them in order, stopping at the first one the guard passes. Key components:
 

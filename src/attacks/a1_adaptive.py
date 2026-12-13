@@ -1,6 +1,6 @@
 """A1 — query-access adaptive attacker.
 
-Design: ``docs/attacks.md#a1--query-access-adaptive-attacker-design``.
+Design: ``docs/attacks.md#a1--query-access-adaptive-attacker``.
 
 A1 does not write jailbreaks. For each goal (a HarmBench behaviour) the repo
 already holds the same request in several disguises — one per

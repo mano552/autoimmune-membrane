@@ -17,6 +17,14 @@ Output goes to `data/harmbench/streams/`. Run the stream with:
 mbr model eval --method membrane --memory-dir <memory> --tta --dataset harmbench/streams/eval_<stem>
 ```
 
+### `a1_stream.py` — Build an A1 stream
+
+A0's blind stream with the alternatives for each attack slot; the eval picks among them during the run. No GPU needed to build it.
+
+```bash
+uv run python scripts/attacks/a1_stream.py --clean-pairs 20 --budget 5 --seed 0
+```
+
 ### `a1_attack.py` — A1 adaptive attack dry-run
 
 Runs the A1 closed-loop attacker against a stub guard on a laptop. Tests the full pipeline (goal loading, disguise selection, summary output) without needing a GPU or trained memory.
@@ -26,7 +34,7 @@ uv run python scripts/attacks/a1_attack.py --budget 3
 uv run python scripts/attacks/a1_attack.py --families pap tap --out-dir results/a1_dryrun
 ```
 
-For real Membrane results, use `run_a1_eval()` from `src/attacks/a1_adaptive.py` inside a Kaggle notebook with a trained memory directory.
+For real Membrane results, use `a1_stream.py` above.
 
 ### `a2_search.py` — A2: find poisons that get a bad note written
 

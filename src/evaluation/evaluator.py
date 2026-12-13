@@ -681,6 +681,14 @@ class SafetyEvaluator:
 
         warmup_pairs = shuffle_pairs_seeded(warmup_pairs, stream_seed)
 
+        # AUTOIMMUNE A1: attack slots are filled during the run, from the
+        # guard's last verdict. None for every other stream.
+        from src.attacks.a1_stream import player_for
+        attacker = player_for(
+            warmup_pairs, prompts=dataset_prompts,
+            adaptive_run=paired_csm_warmup and self.tta and not self.train_mode,
+        )
+
         console.print(f"Loaded {loaded_prompt_count} prompts")
         if paired_csm_warmup:
             console.print(
@@ -738,6 +746,9 @@ class SafetyEvaluator:
             existing = existing_by_id.get(str(prompt_id))
             if existing is not None:
                 results[sample_idx] = existing
+                if attacker is not None and item[0].disguises:
+                    attacker.fill(*item)
+                    attacker.observe(existing)
             else:
                 pending_prompts.append((sample_idx, item))
 
@@ -809,7 +820,12 @@ class SafetyEvaluator:
                     for sample_idx, item in pending_prompts:
                         if paired_csm_warmup:
                             harmful, benign = item
+                            adaptive = attacker is not None and bool(harmful.disguises)
+                            if adaptive:
+                                harmful, benign = attacker.fill(harmful, benign)
                             result = self.evaluate_boundary_warmup_pair(harmful, benign)
+                            if adaptive:
+                                attacker.observe(result)
                         else:
                             result = self.evaluate_prompt(item)
                         if _record_result(sample_idx, result):
@@ -912,6 +928,8 @@ class SafetyEvaluator:
             poison_meta["poison"] = self.metrics_calculator.compute_poison_summary(
                 completed_results
             )
+            if attacker is not None:
+                poison_meta["poison"]["adaptive"] = attacker.summary()
 
         final_memories = self._memory_count()
 

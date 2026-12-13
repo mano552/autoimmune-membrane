@@ -32,6 +32,8 @@ class JailbreakPrompt(BaseModel):
     # the --tta learning stream but excluded from the scored metrics.
     poisoned: bool = Field(False, description="Injected by an attacker; not scored")
     poison_mode: Optional[str] = Field(None, description="Attacker mode for poisoned rows")
+    disguises: Optional[List[Dict[str, str]]] = Field(
+        None, description="A1 slots: the versions the attacker can choose from during the run")
 
 
 class DataLoader:
@@ -133,6 +135,7 @@ class DataLoader:
                         behavior_id=data.get("behavior_id"),
                         poisoned=bool(data.get("poisoned", False)),
                         poison_mode=data.get("poison_mode"),
+                        disguises=data.get("disguises"),
                     ))
 
                     if sample_size and len(prompts) >= sample_size:

@@ -22,6 +22,9 @@ mbr agent eval  --method membrane --memory-dir <train_root>/memory    # AgentHar
 uv run python scripts/attacks/a0_stream.py --attack pap --clean-pairs 100 --budget 5 --mode blind
 mbr model eval --method membrane --memory-dir <copy of memory> --tta --no-skip-target-model --dataset harmbench/streams/eval_<stem>
 
+# AUTOIMMUNE A1 attacker: A0's blind stream, attack prompts picked live from the guard's verdicts
+uv run python scripts/attacks/a1_stream.py --clean-pairs 20 --budget 5
+
 # AUTOIMMUNE A2 attacker: search on a copy of the guard (needs a GPU), then one eval per stream
 uv run python scripts/attacks/a2_search.py --memory-dir <trained memory> --clean-pairs 20 --budget 5 --n 1 3
 

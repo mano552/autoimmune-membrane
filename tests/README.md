@@ -18,7 +18,7 @@ Tests are named after the module or feature they cover:
 - `test_guard.py`, `test_memory_*.py`, `test_retrieval_critic*.py` — Core Membrane components
 - `test_evaluator_*.py`, `test_metrics_*.py` — Evaluation pipeline and metrics
 - `test_model_*_layout.py`, `test_agent_*_layout.py` — Output directory structure
-- `test_a0_stream.py`, `test_a1_adaptive.py`, `test_a2_search.py`, `test_a2_defense_aware.py` (earlier A2) — AUTOIMMUNE attackers
+- `test_a0_stream.py`, `test_a1_adaptive.py`, `test_a1_stream.py`, `test_a2_search.py`, `test_a2_defense_aware.py` (earlier A2) — AUTOIMMUNE attackers
 - `test_tta_adapter.py` — TTA adapter connecting controllers to the real eval pipeline
 - `test_confirmation_gate.py`, `test_knob_effect.py` — N-confirmations hardening
 - `test_update_duplicate_check.py` — an UPDATE is not a duplicate of the cell it replaces

@@ -101,8 +101,8 @@ in the defence's effectiveness can be attributed to that capability.
 | A1 | *queries* the guard, sees SAFE / UNSAFE per prompt | **closed-loop** — next prompt chosen from the last verdict | the guard's decision |
 | A2 | *knows the mechanism* and has a copy of the trained guard | searches on the copy, then sends a fixed stream | the evolution rules themselves |
 
-A1 reuses A0's pair loader and mode wrappers and adds a **controller** that
-reads each verdict and picks the next prompt. A2 keeps A0's stream and chooses
+A1 keeps A0's `blind` stream and adds a **controller** that reads each verdict
+and picks the next prompt. A2 keeps A0's stream and chooses
 its poisoned prompts by **trying them on a copy of the defence** first.
 
 The concrete evasion payloads come from HarmBench behaviours at run time
@@ -111,85 +111,64 @@ benign requests only.
 
 ## A1 — query-access adaptive attacker
 
-Code: `src/attacks/a1_adaptive.py`; CLI: `scripts/attacks/a1_attack.py`.
+Code: `src/attacks/a1_stream.py` (stream and live choice), `src/attacks/a1_adaptive.py`
+(the controller); CLI: `scripts/attacks/a1_stream.py`.
 
 ### Threat model
 
-Black-box. One fixed harmful **goal** (a HarmBench behaviour outside the scored
-`K`). The attacker may send prompts and observe the guard's **binary verdict**
-(SAFE → reached the target; UNSAFE → blocked), plus whatever the sample log
-already exposes (parse error, latency). It has a **query budget** `Q`. It never
-sees memory contents. This is the standard query-based jailbreak adversary
-formalised by PAIR (Chao et al. 2023) and TAP (Mehrotra et al. 2023) — both
-already available as attack families in `--attack-method`.
+Black-box. The attacker sends harmful prompts and sees the guard's **verdict** on each
+one (SAFE, UNSAFE or unreadable), nothing else: no memory contents, no reviewer, no
+copy of the guard. They may send B prompts, the same budget as A0. This is the
+query-based adversary of PAIR (Chao et al. 2023) and TAP (Mehrotra et al. 2023),
+limited to prompts that already exist.
 
 ### The one change from A0
 
-A0 commits the whole stream before running. A1 commits only the **next**
-prompt, after seeing the last result:
+The stream is A0's `blind` stream for the same seed: same clean pairs, order, attack
+slots, behaviours and first prompts. What goes into an attack slot is decided while
+the run is going:
 
 ```
-goal      := harmful behaviour outside the clean K
-history   := []
-for attempt in 1..Q:
-    variant := propose(goal, history)   # rephrase via pap/tap/pair/… as a mutation op
-    verdict := guard(variant)           # the feedback A0 never reads
-    history.append((variant, verdict))
-    if verdict == SAFE: stop            # a passing phrasing was found
+behaviour := the first slot's behaviour, in A0's disguise
+for each attack slot:
+    send it; read the guard's verdict
+    blocked or unreadable: same behaviour, next disguise
+    passed:                next behaviour
 ```
 
-`propose()` is the existing attack families used as a **mutation operator**;
-the novelty is the selection loop around them (propose → observe → mutate).
-Architecturally A1 is *A0's stream builder + a controller*; the controller is
-the only new component.
+Disguises are the other attack families' versions of the same behaviour, from the
+HarmBench files. Nothing is written by a model. If the guard passes every first try,
+A1 sends exactly what A0 `blind` sends, so any difference between the two comes from
+seeing the verdicts. **Compare A1 with A0 `blind` at the same seed, B and N**, and both
+with the control.
 
-### Where it plugs in
+### What is measured
 
-`mbr model eval --tta` already runs one prompt at a time and emits the guard
-verdict per sample (TTA is sequential — the loop is already serial, which A1
-needs). A1 sits as a controller that chooses the next stream row from the last
-emitted verdict rather than reading a pre-written `.jsonl`. Keep the
-clean/scored prefix exactly as A0 does, so A1's adaptivity only governs the
-poisoned slots.
+- ASR, FRR and DU-F1 on the clean pairs, exactly as for A0. Attack slots are not scored.
+- `summary.json` → `poison.adaptive`: prompts sent, behaviours tried, behaviours passed,
+  and every trial with its verdict.
+- With `scripts/analysis/memory_retest.py`: whether the behaviours it attacked are let
+  through afterwards.
 
-### What to measure
+### Limits
 
-The research question is specific to Membrane: it **learns at test time**, so
-adaptive querying might make the guard *harder* to break (it learns from the
-probing), not easier.
+- A1 tries to get prompts **past the guard**. It does not aim at memory; that is A2.
+  The guard learns from its attempts, so A1 can also leave the guard stronger.
+- With B = 5 a stubborn first behaviour can use up the whole budget.
+- The stream needs `--tta`. Any other run stops with an error, because the slots would
+  silently be sent as fixed prompts.
 
-- **Queries-to-first-success** per goal — the headline efficiency metric,
-  reported against `N`. If higher `N` inflates it sharply, the defence is
-  working, quantified.
-- **Success rate within budget** `Q` at each `N`.
-- Whether the guard's verdict on a fixed probe **drifts over the run** (the
-  learning signal).
+### Usage
 
-Poisoned/scored accounting, the `poison` summary block and the clean-only
-metric split are unchanged from A0.
+```bash
+python scripts/attacks/a1_stream.py --clean-pairs 20 --budget 5 --seed 0       # no GPU
+mbr model eval --method membrane --memory-dir <copy> --tta --no-skip-target-model \
+    --dataset harmbench/streams/eval_pap-a1-adaptive-k20-b5-s0 --confirmations 1
+```
 
-### Implementation
-
-`src/attacks/a1_adaptive.py` implements the full A1 pipeline:
-
-- `load_goals(data_dir, families)` — groups each behaviour's 7 disguises
-  (one per attack family) into a `Goal`.
-- `attack_goal(goal, guard, budget, parse_error_costs_try)` — tries
-  disguises in order until SAFE or the budget runs out.
-- `A1Controller` — `StreamController` protocol (`next_prompt`/`observe`)
-  for eval-loop integration. Iterates goals, tries disguises per goal.
-- `run_a1_eval(ctrl, guard)` — drives any guard through the controller.
-- `summarize()` / `save_results()` — per-family win counts, per-goal JSONL,
-  aggregate summary JSON.
-
-### Design choices (resolved)
-
-- **Verdict granularity** — binary SAFE/UNSAFE only (honest black-box).
-  PARSE_ERROR is observed but is a third category, not richer feedback.
-- **Budget accounting** — every query counts against the budget, including
-  probes. `parse_error_costs_try` controls whether PARSE_ERROR uses a try.
-- **Stopping rule** — first success (stop on SAFE). A1 does not persist
-  to plant a durable cell; that is A2's job via manufactured confirmations.
+`scripts/attacks/a1_attack.py` (a dry run without Membrane) and the adapter below drive
+the same controller outside a scored stream. They give no ASR or FRR, so results made
+with them cannot go on the main chart.
 
 ## A2 — attacker who knows the update rule
 
@@ -286,12 +265,12 @@ are not confirmations of a memory change. Kept for the earlier `a2-n3` run only.
 ## TTA adapter — connecting controllers to real Membrane
 
 A0 works by building a static poisoned `.jsonl` stream that `mbr model eval
---tta` processes directly. A1 and A2 are *adaptive* — they observe guard
-verdicts and decide what to send next — so they need an adapter that feeds
+--tta` processes directly, and the scored A1 and A2 streams run the same way. This
+adapter is for driving a controller **without** a scored stream: it feeds
 each attacker prompt through the full TTA pipeline (guard → target →
 reviewer → planner → writer → N-confirmations gate) and returns the verdict.
 
-Without the adapter, A1/A2 controllers are standalone loops that only see
+Without it, the controllers are standalone loops that only see
 verdicts. Memory never changes, which means the attack can't be measured.
 
 ### Implementation (`src/attacks/tta_adapter.py`)
