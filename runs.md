@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file is the single source of truth for coding-agent guidance in this repository (the [agents.md](https://agents.md) convention). `CLAUDE.md` imports it, so edit this file only.
+
 
 ## Project Overview
 
